@@ -1,0 +1,25 @@
+# CI gate for the standards repo: lint, typecheck, tests (incl. the bulletin.md
+# conformance-suite integrity checker), and a publish dry-run for both packages.
+# Safe by construction: no github.event.* values are interpolated into run: blocks.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm publish-dry-run

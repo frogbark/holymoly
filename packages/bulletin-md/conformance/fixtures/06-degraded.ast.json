@@ -1,0 +1,22 @@
+{
+  "spec": "1.0",
+  "meta": {},
+  "sections": [
+    {
+      "id": "<id>",
+      "type": "custom",
+      "title": "Welcome",
+      "blocks": [
+        { "kind": "text", "runs": [{ "text": "some text here" }] }
+      ]
+    },
+    {
+      "id": "<id>",
+      "type": "custom",
+      "title": "Announcements",
+      "blocks": [
+        { "kind": "text", "runs": [{ "text": "more text" }] }
+      ]
+    }
+  ]
+}

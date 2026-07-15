@@ -1,0 +1,28 @@
+{
+  "name": "@holymoly/bulletin-md",
+  "version": "1.0.0",
+  "description": "The bulletin.md conformance suite: canonical fixtures, adversarial inputs, expected diagnostics, and the zero-dependency integrity checker (spec v1.0, Stable)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "conformance",
+    "scripts",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/frogbark/holymoly",
+    "directory": "packages/bulletin-md"
+  },
+  "scripts": {
+    "test": "node scripts/check-fixtures.mjs"
+  }
+}

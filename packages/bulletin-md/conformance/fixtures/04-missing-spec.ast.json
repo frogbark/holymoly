@@ -1,0 +1,14 @@
+{
+  "spec": "1.0",
+  "meta": {},
+  "sections": [
+    {
+      "id": "<id>",
+      "type": "hymn",
+      "title": "Some Section",
+      "blocks": [
+        { "kind": "text", "runs": [{ "text": "body" }] }
+      ]
+    }
+  ]
+}

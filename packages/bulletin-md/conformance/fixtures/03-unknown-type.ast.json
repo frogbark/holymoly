@@ -1,0 +1,15 @@
+{
+  "spec": "1.0",
+  "meta": {},
+  "sections": [
+    {
+      "id": "<id>",
+      "type": "custom",
+      "title": "Mystery",
+      "unknownType": "quasar",
+      "blocks": [
+        { "kind": "text", "runs": [{ "text": "content here" }] }
+      ]
+    }
+  ]
+}

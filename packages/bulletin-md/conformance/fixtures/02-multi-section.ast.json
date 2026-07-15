@@ -1,0 +1,36 @@
+{
+  "spec": "1.0",
+  "meta": {
+    "church": "Holy Trinity Lutheran",
+    "serviceDate": "2026-11-22"
+  },
+  "sections": [
+    {
+      "id": "<id>",
+      "type": "responsive",
+      "title": "Call to Worship",
+      "blocks": [
+        { "kind": "responsiveLine", "role": "leader", "runs": [{ "text": "The Lord be with you." }] },
+        { "kind": "responsiveLine", "role": "people", "runs": [{ "text": "And also with you." }] }
+      ]
+    },
+    {
+      "id": "<id>",
+      "type": "hymn",
+      "title": "Gathering Hymn",
+      "ref": "opening_hymn",
+      "blocks": [
+        { "kind": "mergeTag", "path": "opening_hymn.title" }
+      ]
+    },
+    {
+      "id": "<id>",
+      "type": "sermon",
+      "title": "Sermon",
+      "blocks": [
+        { "kind": "mergeTag", "path": "sermon.title" }
+      ],
+      "layout": { "columnBreakBefore": true }
+    }
+  ]
+}
