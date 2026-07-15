@@ -1,0 +1,15 @@
+{
+  "spec": "1.0",
+  "meta": {},
+  "sections": [
+    {
+      "id": "<id>",
+      "type": "hymn",
+      "title": "Gathering Hymn",
+      "ref": "opening_hymn",
+      "blocks": [
+        { "kind": "mergeTag", "path": "opening_hymn.title" }
+      ]
+    }
+  ]
+}
