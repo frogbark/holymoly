@@ -1,8 +1,8 @@
 /**
- * S-03 validator: structural JSON-Schema validation of the frontmatter plus the
- * SPEC §6 banned-key scan. Full semantic diagnostics (cue resolution, language
- * resolution, media integrity) arrive with the parser/compiler tickets — this
- * module is the gate that never waits.
+ * Document validator: structural JSON-Schema validation of the frontmatter
+ * (S-03), the SPEC §6 banned-key scan, and — since S-04 — the body diagnostics
+ * of the reference parser plus the whole-document cross-checks (E-BAD-CUE,
+ * E-BAD-MEDIA-REF).
  *
  * Diagnostic ordering is deliberate: the §6 scan runs BEFORE structural
  * validation, so E-PERSON-DATA always surfaces even in structurally broken
@@ -19,17 +19,14 @@ import { parse } from "yaml";
 // its types hang it on `.default` — cast once here rather than fight the resolver.
 const addFormats = addFormatsImport as unknown as (ajv: InstanceType<typeof Ajv2020>) => void;
 
+import { analyzeDocument } from "./analyze.js";
+import { hasErrors, type Diagnostic, type Severity } from "./diagnostics.js";
+import { extractFrontmatter } from "./frontmatter.js";
 import { findPersonDataKeys } from "./index.js";
+import { parseDocument } from "./parse.js";
 
-export type Severity = "fatal" | "error" | "warning";
-
-export interface Diagnostic {
-  code: string;
-  severity: Severity;
-  /** Slash-form instance path (ajv style) or dot-form data path where applicable. */
-  path?: string;
-  message: string;
-}
+export { hasErrors, type Diagnostic, type Severity };
+export { extractFrontmatter };
 
 const SCHEMA_URL = new URL("../schema/worship.schema.json", import.meta.url);
 
@@ -66,14 +63,6 @@ const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true, strict: false 
 addFormats(ajv);
 const structural = ajv.compile(worshipSchema);
 
-const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-
-/** Returns the raw YAML between the frontmatter fences, or null if unfenced. */
-export function extractFrontmatter(documentText: string): string | null {
-  const match = FRONTMATTER.exec(documentText);
-  return match?.[1] ?? null;
-}
-
 function schemaMessage(err: ErrorObject): string {
   if (err.keyword === "enum" && Array.isArray(err.params["allowedValues"])) {
     return `${err.message}: ${(err.params["allowedValues"] as unknown[]).join(" | ")}`;
@@ -85,9 +74,10 @@ function schemaMessage(err: ErrorObject): string {
 }
 
 /**
- * Validate a whole worship.md document's machine spine. Body constructs are not
- * examined here (parser territory); everything SPEC §3 and §6 say about
- * frontmatter is.
+ * Validate a whole worship.md document: the machine spine (SPEC §3, §6) and,
+ * when the spine is readable, the body (SPEC §4, §12.1) plus whole-document
+ * cross-checks (SPEC §7.2, §10.2). A later-version document is never partially
+ * parsed (§14), so E-SPEC-VERSION suppresses body diagnostics.
  */
 export function validateDocument(documentText: string): Diagnostic[] {
   const yamlText = extractFrontmatter(documentText);
@@ -181,10 +171,13 @@ export function validateDocument(documentText: string): Diagnostic[] {
     }
   }
 
-  return diagnostics;
-}
+  // Body diagnostics + cross-checks (S-04) — unless the document targets a
+  // spec version we don't implement (§14: refuse whole, never a partial parse).
+  if (!versionMismatch) {
+    const { document, diagnostics: bodyDiagnostics } = parseDocument(documentText);
+    diagnostics.push(...bodyDiagnostics.filter((d) => d.code !== "E-NO-FRONTMATTER"));
+    diagnostics.push(...analyzeDocument(document));
+  }
 
-/** True when a diagnostics list makes the document non-conforming (SPEC §12.1). */
-export function hasErrors(diagnostics: Diagnostic[]): boolean {
-  return diagnostics.some((d) => d.severity !== "warning");
+  return diagnostics;
 }
