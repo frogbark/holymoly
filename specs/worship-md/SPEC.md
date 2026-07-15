@@ -112,6 +112,10 @@ Unknown top-level keys are **preserved** on round-trip and reported with diagnos
 `W-UNKNOWN-KEY` (§12). Implementations MUST NOT fail on unknown keys and MUST NOT
 drop them.
 
+The frontmatter's structural contract is published as JSON Schema (2020-12) at
+[`schema/worship.schema.json`](schema/worship.schema.json); the §6 banned-key list
+ships inside it as `x-worship-banned-keys` — one versioned artifact for both.
+
 ### 3.1 `service`
 
 ```yaml
@@ -466,6 +470,9 @@ never silently dropped.**
 | Code | Severity | Meaning |
 |---|---|---|
 | `E-PERSON-DATA` | fatal | Banned personal-data key present (§6) |
+| `E-NO-FRONTMATTER` | fatal | Missing, unfenced, or unparseable YAML frontmatter (§2) |
+| `E-SCHEMA` | error | Frontmatter violates the published structural schema (§3) |
+| `E-SPEC-VERSION` | fatal | Document targets a spec version the implementation does not accept (§14) |
 | `E-DUP-ID` | error | Duplicate block/section id |
 | `E-BAD-ROLE` | error | Attributed line label doesn't resolve to a declared role |
 | `E-UNKNOWN-TYPE` | error | Block type outside the v0.1 taxonomy |

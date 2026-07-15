@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://holymoly.md/schemas/worship/0.1/worship.schema.json",
+  "title": "worship.md frontmatter (spec v0.1)",
+  "description": "Structural schema for the YAML frontmatter of a worship.md document (SPEC §3). Body constructs are the parser's contract. The x-worship-banned-keys array is the versioned banned-key list of SPEC §6: validators MUST reject (fatal E-PERSON-DATA) any document whose data contains one of these as a key at any depth, matched case-insensitively with separator folding. Unknown top-level keys are valid here by design — they draw W-UNKNOWN-KEY and are preserved (SPEC §12).",
+  "x-worship-banned-keys": [
+    "name",
+    "first_name",
+    "last_name",
+    "full_name",
+    "email",
+    "phone",
+    "address",
+    "birthday",
+    "member",
+    "members",
+    "roster",
+    "attendance",
+    "presence",
+    "giving",
+    "donor"
+  ],
+  "type": "object",
+  "required": ["worship", "service", "congregation", "roles"],
+  "additionalProperties": true,
+  "properties": {
+    "worship": { "const": "0.1" },
+    "service": {
+      "type": "object",
+      "required": ["date", "languages"],
+      "additionalProperties": true,
+      "properties": {
+        "date": { "type": "string", "format": "date" },
+        "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "rite": { "$ref": "#/$defs/slug" },
+        "occasion": { "type": "string", "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)*$" },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/langCode" }
+        }
+      }
+    },
+    "congregation": {
+      "type": "object",
+      "required": ["ref"],
+      "additionalProperties": true,
+      "properties": {
+        "ref": { "type": "string", "format": "uuid" },
+        "display_name": { "$ref": "#/$defs/langString" }
+      }
+    },
+    "roles": {
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/slug" }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 16 }
+        }
+      ]
+    },
+    "surfaces": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "language": { "enum": ["primary", "secondary", "both-stacked", "both-side-by-side"] },
+          "output": {
+            "type": "object",
+            "properties": { "role": { "enum": ["projector", "confidence", "console"] } },
+            "additionalProperties": true
+          },
+          "rubrics": { "type": "boolean" }
+        }
+      }
+    },
+    "cues": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "sequence": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^block:[a-z][a-z0-9_-]{0,63}(#s[1-9][0-9]*)?$" }
+        },
+        "on": { "type": "object" },
+        "motion_defaults": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/slug" }
+        }
+      }
+    },
+    "media": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "hash"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "$ref": "#/$defs/slug" },
+          "kind": { "enum": ["image", "video", "audio", "font"] },
+          "hash": { "type": "string", "pattern": "^(blake3|sha256):[0-9a-f]{16,128}$" },
+          "source": { "type": "string" },
+          "license": { "type": "object" }
+        }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "tokens": { "type": "object" }
+      }
+    },
+    "emit": { "type": "object" },
+    "meta": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "created": { "type": "string" },
+        "generator": { "type": "string" },
+        "license_attestations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["scope", "basis"],
+            "additionalProperties": true,
+            "properties": {
+              "scope": { "type": "string" },
+              "basis": { "$ref": "#/$defs/slug" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+    "langCode": { "type": "string", "pattern": "^[a-z]{2,3}$" },
+    "langString": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z]{2,3}$" },
+          "additionalProperties": { "type": "string" }
+        }
+      ]
+    }
+  }
+}

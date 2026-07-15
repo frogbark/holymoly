@@ -40,6 +40,15 @@ export const BANNED_PERSON_KEYS = [
   "donor",
 ] as const;
 
+export {
+  extractFrontmatter,
+  hasErrors,
+  validateDocument,
+  worshipSchema,
+  type Diagnostic,
+  type Severity,
+} from "./validate.js";
+
 const foldKey = (key: string): string => key.toLowerCase().replace(/[-_\s]/g, "");
 const BANNED_FOLDED = new Set(BANNED_PERSON_KEYS.map(foldKey));
 

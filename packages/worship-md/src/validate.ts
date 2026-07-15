@@ -1,0 +1,190 @@
+/**
+ * S-03 validator: structural JSON-Schema validation of the frontmatter plus the
+ * SPEC §6 banned-key scan. Full semantic diagnostics (cue resolution, language
+ * resolution, media integrity) arrive with the parser/compiler tickets — this
+ * module is the gate that never waits.
+ *
+ * Diagnostic ordering is deliberate: the §6 scan runs BEFORE structural
+ * validation, so E-PERSON-DATA always surfaces even in structurally broken
+ * documents (a fatal privacy violation must never hide behind a schema typo).
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
+import addFormatsImport from "ajv-formats";
+import { parse } from "yaml";
+
+// NodeNext CJS interop: at runtime the ajv-formats module IS the callable, but
+// its types hang it on `.default` — cast once here rather than fight the resolver.
+const addFormats = addFormatsImport as unknown as (ajv: InstanceType<typeof Ajv2020>) => void;
+
+import { findPersonDataKeys } from "./index.js";
+
+export type Severity = "fatal" | "error" | "warning";
+
+export interface Diagnostic {
+  code: string;
+  severity: Severity;
+  /** Slash-form instance path (ajv style) or dot-form data path where applicable. */
+  path?: string;
+  message: string;
+}
+
+const SCHEMA_URL = new URL("../schema/worship.schema.json", import.meta.url);
+
+/** The published frontmatter schema, as shipped with this package. */
+export const worshipSchema: Record<string, unknown> = JSON.parse(
+  readFileSync(fileURLToPath(SCHEMA_URL), "utf8"),
+) as Record<string, unknown>;
+
+const KNOWN_TOP_LEVEL = new Set([
+  "worship",
+  "service",
+  "congregation",
+  "roles",
+  "surfaces",
+  "cues",
+  "media",
+  "theme",
+  "emit",
+  "meta",
+]);
+
+const KNOWN_SURFACES = new Set([
+  "main",
+  "stage",
+  "pastor",
+  "operator",
+  "print",
+  "program",
+  "pew",
+  "home",
+]);
+
+const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true, strict: false });
+addFormats(ajv);
+const structural = ajv.compile(worshipSchema);
+
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+
+/** Returns the raw YAML between the frontmatter fences, or null if unfenced. */
+export function extractFrontmatter(documentText: string): string | null {
+  const match = FRONTMATTER.exec(documentText);
+  return match?.[1] ?? null;
+}
+
+function schemaMessage(err: ErrorObject): string {
+  if (err.keyword === "enum" && Array.isArray(err.params["allowedValues"])) {
+    return `${err.message}: ${(err.params["allowedValues"] as unknown[]).join(" | ")}`;
+  }
+  if (err.keyword === "additionalProperties") {
+    return `${err.message}: ${String(err.params["additionalProperty"])}`;
+  }
+  return err.message ?? "schema violation";
+}
+
+/**
+ * Validate a whole worship.md document's machine spine. Body constructs are not
+ * examined here (parser territory); everything SPEC §3 and §6 say about
+ * frontmatter is.
+ */
+export function validateDocument(documentText: string): Diagnostic[] {
+  const yamlText = extractFrontmatter(documentText);
+  if (yamlText === null) {
+    return [
+      {
+        code: "E-NO-FRONTMATTER",
+        severity: "fatal",
+        message:
+          "no YAML frontmatter fence found — a worship.md document begins with `---` at byte 0 (SPEC §2)",
+      },
+    ];
+  }
+
+  let data: unknown;
+  try {
+    data = parse(yamlText);
+  } catch (err) {
+    return [
+      {
+        code: "E-NO-FRONTMATTER",
+        severity: "fatal",
+        message: `frontmatter is not parseable YAML: ${(err as Error).message}`,
+      },
+    ];
+  }
+
+  const diagnostics: Diagnostic[] = [];
+
+  // §6 first — always, unconditionally, before anything structural.
+  for (const finding of findPersonDataKeys(data)) {
+    diagnostics.push({
+      code: "E-PERSON-DATA",
+      severity: "fatal",
+      path: finding.path,
+      message: `banned personal-data key '${finding.key}' — worship.md carries roles, never people (SPEC §6)`,
+    });
+  }
+
+  const fm = (data ?? {}) as Record<string, unknown>;
+
+  // Spec-version gate (SPEC §14): a different version is its own diagnostic,
+  // not a generic schema mismatch.
+  const version = fm["worship"];
+  const versionMismatch = version !== undefined && version !== "0.1";
+  if (versionMismatch) {
+    diagnostics.push({
+      code: "E-SPEC-VERSION",
+      severity: "fatal",
+      path: "worship",
+      message: `document targets spec version '${String(version)}'; this validator implements 0.1`,
+    });
+  }
+
+  if (!structural(data)) {
+    for (const err of structural.errors ?? []) {
+      if (versionMismatch && err.instancePath === "/worship") continue; // already reported precisely
+      diagnostics.push({
+        code: "E-SCHEMA",
+        severity: "error",
+        path: err.instancePath || "(root)",
+        message: schemaMessage(err),
+      });
+    }
+  }
+
+  // Preserved unknowns (SPEC §12): warnings, never errors.
+  if (data !== null && typeof data === "object" && !Array.isArray(data)) {
+    for (const key of Object.keys(fm)) {
+      if (!KNOWN_TOP_LEVEL.has(key)) {
+        diagnostics.push({
+          code: "W-UNKNOWN-KEY",
+          severity: "warning",
+          path: key,
+          message: `unknown top-level key '${key}' — preserved on round-trip (SPEC §12)`,
+        });
+      }
+    }
+    const surfaces = fm["surfaces"];
+    if (surfaces !== null && typeof surfaces === "object" && !Array.isArray(surfaces)) {
+      for (const key of Object.keys(surfaces as Record<string, unknown>)) {
+        if (!KNOWN_SURFACES.has(key)) {
+          diagnostics.push({
+            code: "W-UNKNOWN-SURFACE",
+            severity: "warning",
+            path: `surfaces.${key}`,
+            message: `unknown surface '${key}' — preserved, not rejected (SPEC §8)`,
+          });
+        }
+      }
+    }
+  }
+
+  return diagnostics;
+}
+
+/** True when a diagnostics list makes the document non-conforming (SPEC §12.1). */
+export function hasErrors(diagnostics: Diagnostic[]): boolean {
+  return diagnostics.some((d) => d.severity !== "warning");
+}
