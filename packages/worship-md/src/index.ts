@@ -49,6 +49,27 @@ export {
   type Severity,
 } from "./validate.js";
 
+export { splitFrontmatter, type FrontmatterSplit } from "./frontmatter.js";
+export { parseDocument, parseInfoTag, type ParseResult } from "./parse.js";
+export { serializeDocument } from "./serialize.js";
+export { analyzeDocument } from "./analyze.js";
+export {
+  BLOCK_TYPES,
+  type AttributedLineNode,
+  type Block,
+  type BlockType,
+  type ContentNode,
+  type Frontmatter,
+  type InfoTag,
+  type LangLine,
+  type ParagraphNode,
+  type RawNode,
+  type RubricTextNode,
+  type Section,
+  type StanzaBreakNode,
+  type WorshipDocument,
+} from "./model.js";
+
 const foldKey = (key: string): string => key.toLowerCase().replace(/[-_\s]/g, "");
 const BANNED_FOLDED = new Set(BANNED_PERSON_KEYS.map(foldKey));
 

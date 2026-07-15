@@ -1,8 +1,14 @@
-# worship.md conformance fixtures — invalid (S-03)
+# worship.md conformance fixtures
 
-Adversarial frontmatter documents with expected **error/fatal** diagnostic codes in the
+Adversarial documents with expected **error/fatal** diagnostic codes in the
 `.diagnostics.json` sidecars (warnings are not asserted). The validator must report at
 least — and at the error level exactly — these codes. All content is synthetic.
+
+Every `.worship.md` fixture in this tree (both directories) must also round-trip
+byte-identically through the reference parser and serializer (SPEC §5) — even
+non-conforming documents are preserved exactly, never silently rewritten.
+
+## invalid/ — frontmatter (S-03)
 
 | Fixture | Violation | Expected codes |
 |---|---|---|
@@ -29,3 +35,15 @@ least — and at the error level exactly — these codes. All content is synthet
 | `21-bad-cue-ref` | cue sequence entries use the block: namespace | `E-SCHEMA` |
 | `22-no-frontmatter` | document without a frontmatter fence | `E-NO-FRONTMATTER` |
 | `23-wrong-spec-version` | later spec version is refused precisely | `E-SPEC-VERSION` |
+
+## invalid-body/ — body constructs and cross-checks (S-04)
+
+| Fixture | Violation | Expected codes |
+|---|---|---|
+| `01-dup-id` | two blocks claim the same id | `E-DUP-ID` |
+| `02-unknown-type` | block type outside the closed v0.1 taxonomy | `E-UNKNOWN-TYPE` |
+| `03-missing-type` | block with no `type=` at all | `E-UNKNOWN-TYPE` |
+| `04-bad-role-label` | attributed-line label not declared in roles | `E-BAD-ROLE` |
+| `05-bad-cue-ref` | cue passes the `block:` pattern but the block doesn't exist | `E-BAD-CUE` |
+| `06-bad-media-ref` | block `background=` names an undeclared media id | `E-BAD-MEDIA-REF` |
+| `07-slug-not-a-label` | map-form roles: the slug is not the display label (§3.3) | `E-BAD-ROLE` |
