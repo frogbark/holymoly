@@ -1,10 +1,10 @@
 /**
  * @holymoly/worship-md — reference tooling for the worship.md standard.
  *
- * Status: the spec skeleton is fixed (see specs/worship-md in this repo and the
- * Godstreams implementation brief §3); the v0.1 spec text lands with ticket S-02,
- * and parse/validate/serialize land with S-03/S-04. Until then this package pins
- * the draft spec version so downstream consumers have a stable import site.
+ * Status: the v0.1 spec draft lives at specs/worship-md/SPEC.md in this repo;
+ * parse/validate/serialize land with the schema and parser tickets. This module
+ * currently pins the spec constants and implements the one rule that can never
+ * wait: the roles-not-people banned-key scan (SPEC §6).
  */
 
 /** The worship.md spec version this package tracks. Draft until v0.1 review passes. */
@@ -15,3 +15,66 @@ export const WORSHIP_MD_EXTENSION = ".worship.md" as const;
 
 /** File extension for worship bundles (zip: document + media + fonts + theme + licenses). */
 export const WORSHIP_BUNDLE_EXTENSION = ".worship" as const;
+
+/**
+ * Banned personal-data keys (SPEC §6, minimum set). Matching is case-insensitive
+ * with separator folding: `First-Name`, `first_name`, and `firstname` all match.
+ * Presence of any of these as a KEY anywhere in a document's data is fatal
+ * E-PERSON-DATA — there is no conforming mode in which this is a warning.
+ */
+export const BANNED_PERSON_KEYS = [
+  "name",
+  "first_name",
+  "last_name",
+  "full_name",
+  "email",
+  "phone",
+  "address",
+  "birthday",
+  "member",
+  "members",
+  "roster",
+  "attendance",
+  "presence",
+  "giving",
+  "donor",
+] as const;
+
+const foldKey = (key: string): string => key.toLowerCase().replace(/[-_\s]/g, "");
+const BANNED_FOLDED = new Set(BANNED_PERSON_KEYS.map(foldKey));
+
+/** A single banned-key finding: where it was, and which key tripped it. */
+export interface PersonDataFinding {
+  /** JSON-path-ish location, e.g. `roles.lector.email`. */
+  path: string;
+  /** The offending key as written in the document. */
+  key: string;
+}
+
+/**
+ * Deep-scan parsed document data (e.g. YAML frontmatter) for banned personal-data
+ * keys per SPEC §6. Scans object KEYS at every depth, including inside arrays.
+ * Matching is exact after folding — `display_name` (congregation presentation,
+ * §3.2) folds to `displayname`, which is not a banned key, so it passes.
+ */
+export function findPersonDataKeys(data: unknown, basePath = ""): PersonDataFinding[] {
+  const findings: PersonDataFinding[] = [];
+
+  const visit = (node: unknown, path: string): void => {
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => visit(item, `${path}[${i}]`));
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      const childPath = path === "" ? key : `${path}.${key}`;
+      if (BANNED_FOLDED.has(foldKey(key))) {
+        findings.push({ path: childPath, key });
+      }
+      visit(value, childPath);
+    }
+  };
+
+  visit(data, basePath);
+  return findings;
+}

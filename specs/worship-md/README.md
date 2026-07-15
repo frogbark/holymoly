@@ -1,22 +1,22 @@
 # worship.md — specification home
 
-**Version:** 0.1 (draft — not yet published) · **License:** Apache-2.0
+**Version:** 0.1 (Draft — under review, not yet normative) · **License:** Apache-2.0
 
 The all-encompassing worship-service standard: the plan, lectionary propers, cues, roles,
 surfaces, and media references for a service, in one human-readable, machine-parseable,
 portable Markdown document.
 
-`SPEC.md` lands here via ticket S-02 of the Godstreams implementation brief, with:
+- **The spec draft:** [SPEC.md](SPEC.md)
+- **Examples:** [`examples/`](../../examples) — English Eucharist structure, Spanish
+  service, bilingual service, and an adversarial document that MUST fail (§6)
+- **Reference tooling:** [`@holymoly/worship-md`](../../packages/worship-md) — spec
+  constants + the roles-not-people scan today; parser/validator/serializer next
 
-- the structural skeleton already fixed (frontmatter spine + Markdown liturgy body;
-  block taxonomy; cue namespace; surface declarations; language-parameterized strings;
-  `.worship` bundle format),
-- the **roles-not-people constraint as a spec-level MUST NOT** enforced by schema,
-  banned-key validation, and normative prose — a worship.md document never carries a
-  name, email, roster, attendance, presence, or giving data,
-- the bulletin.md **emission mapping as an appendix** (worship.md emits bulletin.md
-  without depending on it — the standards stay siblings),
-- and a preamble making the fifty-year argument: this file outlives every vendor.
+Load-bearing sections: **§1.2** (the fifty-year preamble), **§6** (roles, never people —
+the MUST NOT that makes documents shareable by construction), **§7.3** (motion
+restrictions: nothing moves during confession, creed, or institution), **§9**
+(language-parameterized strings — bilingual worship as a first-class citizen), and
+**Appendix A** (bulletin.md emission without dependency — the standards stay siblings).
 
-Nothing in this directory is normative until v0.1 passes its human review gate and this
-repository goes public.
+Nothing here is normative until v0.1 passes its human review gate (every normative
+sentence read and approved) and this repository goes public.
