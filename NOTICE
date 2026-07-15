@@ -1,0 +1,7 @@
+HolyMoly.md — open church data standards
+Copyright 2026 Heavenly Technologies LLC
+
+This repository is licensed under the Apache License, Version 2.0, EXCEPT the
+bulletin.md standard and its conformance suite (specs/bulletin-md/SPEC.md and
+packages/bulletin-md/), which are licensed under the MIT License as carried
+verbatim from their original home at github.com/quickbulletins/bulletin.md.
