@@ -54,6 +54,23 @@ export { parseDocument, parseInfoTag, type ParseResult } from "./parse.js";
 export { serializeDocument } from "./serialize.js";
 export { analyzeDocument } from "./analyze.js";
 export {
+  packBundle,
+  unpackBundle,
+  verifyBundle,
+  BUNDLE_DOCUMENT_PATH,
+  BUNDLE_MANIFEST_PATH,
+  WORSHIP_BUNDLE_VERSION,
+  type BundleManifest,
+  type PackBundleOptions,
+  type UnpackedBundle,
+} from "./bundle.js";
+export {
+  emitBulletin,
+  EMITTED_BULLETIN_SPEC,
+  type EmitBulletinOptions,
+  type EmitBulletinResult,
+} from "./emit-bulletin.js";
+export {
   BLOCK_TYPES,
   type AttributedLineNode,
   type Block,

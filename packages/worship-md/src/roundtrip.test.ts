@@ -22,6 +22,7 @@ const CORPUS_DIRS = [
   dir("../../../examples/invalid/"),
   dir("../conformance/fixtures/invalid/"),
   dir("../conformance/fixtures/invalid-body/"),
+  dir("../conformance/fixtures/emission/"),
 ];
 
 const corpus = CORPUS_DIRS.flatMap((d) =>

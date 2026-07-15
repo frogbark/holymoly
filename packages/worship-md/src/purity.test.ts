@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { analyzeDocument } from "./analyze.js";
+import { emitBulletin } from "./emit-bulletin.js";
 import { parseDocument } from "./parse.js";
 import { serializeDocument } from "./serialize.js";
 
@@ -62,5 +63,13 @@ describe("the parser stack runs in a browser-like environment", () => {
     expect(parsed.sections).toHaveLength(1);
     expect(parsed.sections[0]!.blocks.map((b) => b.id)).toEqual(["opening-hymn", "greeting"]);
     expect(serializeDocument(parsed)).toBe(DOCUMENT);
+  });
+
+  it("emits bulletin.md without touching node APIs (S-06 is pure too)", () => {
+    const { document: parsed } = parseDocument(DOCUMENT);
+    const { text, diagnostics } = emitBulletin(parsed);
+    expect(diagnostics).toEqual([]);
+    expect(text).toContain('bulletin_spec: "1.0"');
+    expect(text).toContain("{.section type=hymn ref=opening-hymn}");
   });
 });
