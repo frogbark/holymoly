@@ -1,10 +1,11 @@
 # worship.md conformance fixtures
 
-Adversarial documents with expected **error/fatal** diagnostic codes in the
-`.diagnostics.json` sidecars (warnings are not asserted). The validator must report at
-least — and at the error level exactly — these codes. All content is synthetic.
+`invalid/` and `invalid-body/` hold adversarial documents with expected **error/fatal**
+diagnostic codes in the `.diagnostics.json` sidecars (warnings are not asserted). The
+validator must report at least — and at the error level exactly — these codes.
+`emission/` holds bulletin-emission pairs (SPEC Appendix A). All content is synthetic.
 
-Every `.worship.md` fixture in this tree (both directories) must also round-trip
+Every `.worship.md` fixture in this tree (all directories) must also round-trip
 byte-identically through the reference parser and serializer (SPEC §5) — even
 non-conforming documents are preserved exactly, never silently rewritten.
 
@@ -47,3 +48,17 @@ non-conforming documents are preserved exactly, never silently rewritten.
 | `05-bad-cue-ref` | cue passes the `block:` pattern but the block doesn't exist | `E-BAD-CUE` |
 | `06-bad-media-ref` | block `background=` names an undeclared media id | `E-BAD-MEDIA-REF` |
 | `07-slug-not-a-label` | map-form roles: the slug is not the display label (§3.3) | `E-BAD-ROLE` |
+
+## emission/ — bulletin.md emission (S-06, SPEC Appendix A)
+
+Each fixture is a pair: `NN-name.worship.md` (a byte-identical copy of the
+`examples/` document, pinned by test) and `NN-name.expected.bulletin.md` (the
+byte-pinned output of the reference emitter, targeting `bulletin_spec: "1.0"`
+as data). Regenerate expected outputs only alongside a deliberate emitter
+change: `worship-md emit-bulletin <fixture>.worship.md`.
+
+| Fixture | Exercises | Notes |
+|---|---|---|
+| `01-eucharist-en` | full block-type sweep: hymn (stanza count), dialogue/psalm/creed → responsive, reading → scripture, sermon-slot, institution fallback, rubric text | media/cues/surfaces are not emitted |
+| `02-servicio-es` | monolingual Spanish service emits Spanish content | primary-language default |
+| `03-bilingual` | `@es:`/`@en:` line variants + language-mapped section titles; `print: both-side-by-side` | v0 emits primary (es) only, with `W-EMIT-LANG` |

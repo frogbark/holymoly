@@ -245,7 +245,15 @@ describe("body diagnostics (SPEC §12.1)", () => {
 });
 
 describe("purity: the parser stack never touches node APIs", () => {
-  const PURE_MODULES = ["parse.ts", "serialize.ts", "analyze.ts", "model.ts", "frontmatter.ts", "diagnostics.ts"];
+  const PURE_MODULES = [
+    "parse.ts",
+    "serialize.ts",
+    "analyze.ts",
+    "model.ts",
+    "frontmatter.ts",
+    "diagnostics.ts",
+    "emit-bulletin.ts",
+  ];
 
   it.each(PURE_MODULES)("src/%s has no node builtins or process access", (name) => {
     const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
