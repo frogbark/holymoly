@@ -59,6 +59,44 @@ describe("validator rejects the negative fixtures (S-03 AC: ≥20, actionable)",
   });
 });
 
+describe("packs (SPEC §3.4, §4.2)", () => {
+  const doc = (packsLine: string) => `---
+worship: "0.1"
+${packsLine}service:
+  date: 2026-11-29
+  languages: [en]
+congregation:
+  ref: "5f1c9a70-3e42-4b8d-a1f6-08c2d94e7b31"
+roles: [presider, assembly]
+---
+
+## Worship {#w .section}
+
+### Opening {#opening type=song ccli=9990101}
+`;
+
+  it("an unregistered pack draws W-UNKNOWN-PACK — a warning, preserved, never an error", () => {
+    const diagnostics = validateDocument(doc("packs: [synthpack]\n"));
+    const unknown = diagnostics.filter((d) => d.code === "W-UNKNOWN-PACK");
+    expect(unknown).toHaveLength(1);
+    expect(unknown[0]?.severity).toBe("warning");
+    expect(unknown[0]?.path).toBe("packs[0]");
+    expect(unknown[0]?.message).toContain("synthpack");
+    expect(hasErrors(diagnostics)).toBe(false);
+  });
+
+  it("the registered liturgy pack draws no warning", () => {
+    expect(
+      validateDocument(doc("packs: [liturgy]\n")).filter((d) => d.code === "W-UNKNOWN-PACK"),
+    ).toEqual([]);
+  });
+
+  it("a malformed packs value is E-SCHEMA, not a crash", () => {
+    const diagnostics = validateDocument(doc("packs: liturgy\n"));
+    expect(diagnostics.some((d) => d.code === "E-SCHEMA")).toBe(true);
+  });
+});
+
 describe("the schema is one versioned artifact", () => {
   it("package copy is byte-identical to specs/worship-md/schema", () => {
     expect(readFileSync(PKG_SCHEMA, "utf8")).toBe(readFileSync(SPEC_SCHEMA, "utf8"));

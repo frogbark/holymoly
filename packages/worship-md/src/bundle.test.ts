@@ -29,6 +29,7 @@ const MEDIA_PATH = "media/bg-advent1.bin";
 
 const DOCUMENT = `---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]

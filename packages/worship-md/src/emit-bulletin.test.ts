@@ -17,7 +17,12 @@ import { parseDocument } from "./parse.js";
 const FIXTURES = fileURLToPath(new URL("../conformance/fixtures/emission/", import.meta.url));
 const EXAMPLES = fileURLToPath(new URL("../../../examples/", import.meta.url));
 
-const FIXTURE_NAMES = ["01-eucharist-en", "02-servicio-es", "03-bilingual"] as const;
+const FIXTURE_NAMES = [
+  "01-eucharist-en",
+  "02-servicio-es",
+  "03-bilingual",
+  "04-setlist-en",
+] as const;
 
 const emitFixture = (name: string) => {
   const source = readFileSync(join(FIXTURES, `${name}.worship.md`), "utf8");
@@ -103,6 +108,7 @@ describe("language selection (Appendix A + SPEC §9)", () => {
 describe("mapping decisions pinned beyond the fixtures", () => {
   const FM = `---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]
@@ -223,5 +229,37 @@ The assembly stands.
     expect(text).toContain("## Sermon {.section type=sermon}\n\n## Anthem {.section type=music}");
     expect(text).not.toContain("minutes");
     expect(text).not.toContain("cantor");
+  });
+
+  it("a song with stanza content emits hymn-style with a stanza count", () => {
+    const { text } = emit(
+      "\n## W {#w .section}\n\n### Original Placeholder {#song type=song ref=pd-synth}\n\nverse one\n~\nverse two\n",
+    );
+    expect(text).toContain("## Original Placeholder {.section type=hymn ref=song}\n2 stanzas");
+  });
+
+  it("a reference-only song (ccli=, no lyrics) is a titled placeholder — no invented stanza count, no ccli in print", () => {
+    const { text } = emit(
+      "\n## W {#w .section}\n\n### Synthetic Anthem {#song type=song ccli=9990101}\n",
+    );
+    expect(text).toContain("## Synthetic Anthem {.section type=hymn ref=song}");
+    expect(text).not.toContain("stanza");
+    expect(text).not.toContain("9990101");
+    expect(text).not.toContain("ccli");
+  });
+
+  it("message emits a sermon-style titled placeholder (Appendix A)", () => {
+    const { text } = emit("\n## W {#w .section}\n\n### Open Hands {#m type=message minutes=25}\n");
+    expect(text).toContain("## Open Hands {.section type=sermon}");
+    expect(text).not.toContain("minutes");
+  });
+
+  it("media blocks are not emitted — presentation-plane like the manifest", () => {
+    const { text } = emit(
+      "\n## Pre-Service {#p .section}\n\n### Pre-Roll {#loop type=media ref=pre-roll}\n\n*Loop runs until start.*\n",
+    );
+    expect(text).not.toContain("Pre-Roll");
+    expect(text).not.toContain("Loop runs");
+    expect(text).toContain("## Pre-Service {.section type=custom}");
   });
 });

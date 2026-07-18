@@ -1,5 +1,6 @@
 ---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-12-24
   time: "19:00"

@@ -16,7 +16,8 @@ import { parse as parseYaml } from "yaml";
 import type { Diagnostic } from "./diagnostics.js";
 import { splitFrontmatter } from "./frontmatter.js";
 import {
-  BLOCK_TYPES,
+  blockTypesForPacks,
+  packOfType,
   type Block,
   type ContentNode,
   type InfoTag,
@@ -30,25 +31,26 @@ export interface ParseResult {
   diagnostics: Diagnostic[];
 }
 
-const BLOCK_TYPE_SET = new Set<string>(BLOCK_TYPES);
-
 /** Block types whose blockquote lines are attributed lines (SPEC §4.3). */
 const ATTRIBUTED_TYPES = new Set(["dialogue", "psalm", "confession", "creed", "prayer"]);
 
 /** Block types with stanza breaks (SPEC §4.3). */
-const STANZA_TYPES = new Set(["hymn", "psalm"]);
+const STANZA_TYPES = new Set(["hymn", "psalm", "song"]);
 
 /** Un-namespaced attrs known on every block (SPEC §7.3, §10.2). */
 const COMMON_BLOCK_ATTRS = new Set(["background", "motion"]);
 
 /** Block-type-specific attrs (SPEC §4.2). */
 const TYPE_BLOCK_ATTRS: Record<string, readonly string[]> = {
-  hymn: ["ref"],
-  psalm: ["antiphon", "convention"],
+  song: ["ref", "ccli"],
   reading: ["citation", "translation"],
-  "sermon-slot": ["minutes"],
+  message: ["minutes"],
+  media: ["ref"],
   "music-slot": ["performer"],
   "custom-text": ["label"],
+  hymn: ["ref"],
+  psalm: ["antiphon", "convention"],
+  "sermon-slot": ["minutes"],
 };
 
 /** Extension attrs are namespaced `x-<vendor>-<name>` and pass silently (SPEC §12). */
@@ -156,6 +158,13 @@ function roleLabelSet(frontmatterData: unknown): Set<string> | null {
   return null; // roles missing/malformed — E-SCHEMA territory; don't cascade E-BAD-ROLE
 }
 
+/** The pack ids a document declares (SPEC §3.4); malformed entries are E-SCHEMA territory. */
+function declaredPacks(frontmatterData: unknown): string[] {
+  if (frontmatterData === null || typeof frontmatterData !== "object") return [];
+  const packs = (frontmatterData as Record<string, unknown>)["packs"];
+  return Array.isArray(packs) ? packs.filter((p): p is string => typeof p === "string") : [];
+}
+
 /** How one body line is treated in the current block context. */
 type LineKind =
   | "blank"
@@ -225,6 +234,8 @@ export function parseDocument(text: string): ParseResult {
   }
 
   const labels = roleLabelSet(document.frontmatter?.data);
+  // The document's active vocabulary (SPEC §4.2): core + declared packs.
+  const activeTypes = blockTypesForPacks(declaredPacks(document.frontmatter?.data));
   const seenIds = new Map<string, number>(); // id → line of first declaration
 
   const declareId = (id: string | undefined, line: number): void => {
@@ -251,12 +262,16 @@ export function parseDocument(text: string): ParseResult {
         line,
         message: `${where} is missing type= — every block declares one of the v0.1 block types (SPEC §4.1, §4.2)`,
       });
-    } else if (!BLOCK_TYPE_SET.has(b.type)) {
+    } else if (!activeTypes.has(b.type)) {
+      const pack = packOfType(b.type);
       diagnostics.push({
         code: "E-UNKNOWN-TYPE",
         severity: "error",
         line,
-        message: `${where} has unknown type '${b.type}' — the v0.1 taxonomy is closed; use custom-text as the escape hatch (SPEC §4.2, §12)`,
+        message:
+          pack !== undefined
+            ? `${where} has type '${b.type}', which the '${pack}' pack contributes — this document does not declare that pack; add \`packs: [${pack}]\` to the frontmatter (SPEC §3.4, §4.2)`
+            : `${where} has unknown type '${b.type}' — no core type or registered pack contributes it; use custom-text as the escape hatch (SPEC §4.2, §12)`,
       });
     }
     const typed = new Set(b.type !== undefined ? (TYPE_BLOCK_ATTRS[b.type] ?? []) : []);

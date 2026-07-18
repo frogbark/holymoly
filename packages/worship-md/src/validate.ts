@@ -1,8 +1,8 @@
 /**
  * Document validator: structural JSON-Schema validation of the frontmatter
- * (S-03), the SPEC §6 banned-key scan, and — since S-04 — the body diagnostics
- * of the reference parser plus the whole-document cross-checks (E-BAD-CUE,
- * E-BAD-MEDIA-REF).
+ * (S-03), the SPEC §6 banned-key scan (frontmatter AND info-tag attributes),
+ * and — since S-04 — the body diagnostics of the reference parser plus the
+ * whole-document cross-checks (E-BAD-CUE, E-BAD-MEDIA-REF).
  *
  * Diagnostic ordering is deliberate: the §6 scan runs BEFORE structural
  * validation, so E-PERSON-DATA always surfaces even in structurally broken
@@ -23,6 +23,7 @@ import { analyzeDocument } from "./analyze.js";
 import { hasErrors, type Diagnostic, type Severity } from "./diagnostics.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import { findPersonDataKeys } from "./index.js";
+import { PACK_REGISTRY } from "./model.js";
 import { parseDocument } from "./parse.js";
 
 export { hasErrors, type Diagnostic, type Severity };
@@ -40,6 +41,7 @@ const KNOWN_TOP_LEVEL = new Set([
   "service",
   "congregation",
   "roles",
+  "packs",
   "surfaces",
   "cues",
   "media",
@@ -169,12 +171,47 @@ export function validateDocument(documentText: string): Diagnostic[] {
         }
       }
     }
+    const packs = fm["packs"];
+    if (Array.isArray(packs)) {
+      packs.forEach((pack, index) => {
+        if (typeof pack === "string" && !(pack in PACK_REGISTRY)) {
+          diagnostics.push({
+            code: "W-UNKNOWN-PACK",
+            severity: "warning",
+            path: `packs[${index}]`,
+            message: `unknown pack '${pack}' — v0.1 registers: ${Object.keys(PACK_REGISTRY).join(", ")}; an unregistered pack contributes no block types and is preserved (SPEC §3.4, §12)`,
+          });
+        }
+      });
+    }
   }
 
   // Body diagnostics + cross-checks (S-04) — unless the document targets a
   // spec version we don't implement (§14: refuse whole, never a partial parse).
   if (!versionMismatch) {
     const { document, diagnostics: bodyDiagnostics } = parseDocument(documentText);
+    // §6 applies to info-tag attributes exactly as to frontmatter ("frontmatter
+    // or block attributes", SPEC §6) — scanned first, same privacy-first order.
+    for (const section of document.sections) {
+      const tags: { attrs: Record<string, string>; line?: number; label: string }[] = [
+        { attrs: section.attrs, ...(section.line !== undefined ? { line: section.line } : {}), label: `section '${section.id ?? section.title}'` },
+        ...section.blocks.map((block) => ({
+          attrs: block.attrs,
+          ...(block.line !== undefined ? { line: block.line } : {}),
+          label: `block '#${block.id ?? block.title}'`,
+        })),
+      ];
+      for (const { attrs, line, label } of tags) {
+        for (const finding of findPersonDataKeys(attrs)) {
+          diagnostics.push({
+            code: "E-PERSON-DATA",
+            severity: "fatal",
+            ...(line !== undefined ? { line } : {}),
+            message: `banned personal-data key '${finding.key}' on ${label} — worship.md carries roles, never people (SPEC §6)`,
+          });
+        }
+      }
+    }
     diagnostics.push(...bodyDiagnostics.filter((d) => d.code !== "E-NO-FRONTMATTER"));
     diagnostics.push(...analyzeDocument(document));
   }

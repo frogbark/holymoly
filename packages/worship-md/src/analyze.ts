@@ -4,7 +4,10 @@
  *
  * - `E-BAD-CUE`: `cues.sequence` entries and `cues.on` go-targets must
  *   reference blocks that exist (upgrades S-03's pattern-only schema check).
- * - `E-BAD-MEDIA-REF`: a block `background=` must name a declared media id.
+ * - `E-BAD-MEDIA-REF`: a block `background=` must name a declared media id, and
+ *   so must a `media` block's `ref=` (SPEC §4.2.1 — the payload IS the moment).
+ *   `ref=` on any other block type is a corpus/CCLI reference (hymn, song),
+ *   never a media id, and is not checked here.
  */
 import type { Diagnostic } from "./diagnostics.js";
 import type { WorshipDocument } from "./model.js";
@@ -84,7 +87,11 @@ export function analyzeDocument(document: WorshipDocument): Diagnostic[] {
 
   for (const section of document.sections) {
     for (const block of section.blocks) {
-      for (const attr of MEDIA_REF_ATTRS) {
+      // A media block's ref= names its manifest entry (SPEC §4.2.1); on every
+      // other type, ref= is a corpus/CCLI reference and is not a media id.
+      const mediaRefAttrs =
+        block.type === "media" ? [...MEDIA_REF_ATTRS, "ref"] : MEDIA_REF_ATTRS;
+      for (const attr of mediaRefAttrs) {
         const ref = block.attrs[attr];
         if (ref === undefined) continue;
         if (!mediaIds.has(ref)) {

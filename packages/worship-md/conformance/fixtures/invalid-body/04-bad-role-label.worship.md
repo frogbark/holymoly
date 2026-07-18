@@ -1,6 +1,7 @@
 ---
 # NEGATIVE FIXTURE — attributed-line label not declared in roles. Expected: E-BAD-ROLE.
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]

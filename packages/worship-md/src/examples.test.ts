@@ -28,8 +28,8 @@ const positives = readdirSync(EXAMPLES)
   .map((f) => join(EXAMPLES, f));
 
 describe("positive examples", () => {
-  it("exist (three per the S-02 acceptance criteria)", () => {
-    expect(positives.length).toBeGreaterThanOrEqual(3);
+  it("exist (three liturgical per S-02, plus the S-08 setlist and bilingual-flow shapes)", () => {
+    expect(positives.length).toBeGreaterThanOrEqual(5);
   });
 
   it.each(positives)("%s has parseable, complete frontmatter", (file) => {

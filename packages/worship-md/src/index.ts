@@ -72,10 +72,16 @@ export {
 } from "./emit-bulletin.js";
 export {
   BLOCK_TYPES,
+  CORE_BLOCK_TYPES,
+  PACK_REGISTRY,
+  blockTypesForPacks,
+  packOfType,
   type AttributedLineNode,
   type Block,
   type BlockType,
   type ContentNode,
+  type CoreBlockType,
+  type PackId,
   type Frontmatter,
   type InfoTag,
   type LangLine,
