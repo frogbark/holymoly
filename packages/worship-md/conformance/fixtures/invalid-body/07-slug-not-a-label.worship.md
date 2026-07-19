@@ -3,6 +3,7 @@
 # (SPEC §3.3): with `presider: P`, the label is P, so an attributed line that
 # uses the slug `presider` does not resolve. Expected: E-BAD-ROLE.
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]

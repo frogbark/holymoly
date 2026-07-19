@@ -15,6 +15,7 @@ import { serializeDocument } from "./serialize.js";
 
 const DOCUMENT = `---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]

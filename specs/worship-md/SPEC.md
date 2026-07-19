@@ -18,7 +18,9 @@
 ### 1.1 Purpose
 
 `worship.md` is a single UTF-8 text file representing one worship service in a form
-that is **human-readable**, **machine-parseable**, and **portable**. A pastor can edit
+that is **human-readable**, **machine-parseable**, and **portable**. A service may be
+an order of service with propers, a setlist and flow, or any blend of the two — the
+format models both shapes as first-class citizens (§4.2). A pastor can edit
 it in Notepad. It diffs cleanly in git — a congregation can see exactly what changed
 between Advent 1 this year and Advent 1 last year. It pastes into an AI, which
 understands it without an API. And a runtime can compile it deterministically into
@@ -101,6 +103,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**,
 | `service` | object | REQUIRED | When/what: date, time, rite structure, lectionary occasion, languages |
 | `congregation` | object | REQUIRED | Opaque congregation reference + display name — nothing more (§3.3) |
 | `roles` | map or list | REQUIRED | The cast **as roles** (§6): slugs with optional display labels |
+| `packs` | list | OPTIONAL | Tradition packs this document activates, e.g. `[liturgy]` (§3.4, §4.2) |
 | `surfaces` | object | OPTIONAL | Which surfaces this service uses and per-surface options (§8) |
 | `cues` | object | OPTIONAL | Cue sequence overrides, named triggers, motion defaults (§7) |
 | `media` | list | OPTIONAL | Media manifest: references + hashes, never payloads (§10) |
@@ -165,6 +168,18 @@ congregation's parts are attributed exactly like a leader's. Display labels are
 presentation-only and carry no identity. **No form of this key, and no other key in
 this format, may name a person** — §6 is normative and absolute.
 
+### 3.4 `packs`
+
+```yaml
+packs: [liturgy]      # OPTIONAL — tradition packs this document activates
+```
+
+A list of **tradition pack** ids (identifier pattern, §2). Declaring a pack makes
+that pack's block types (§4.2.2) valid in this document. A document that uses only
+core block types omits this key entirely. Pack ids not registered by this spec
+version draw `W-UNKNOWN-PACK` and are preserved (§12) — they contribute no block
+types, but a later spec revision may register them.
+
 ---
 
 ## 4. The body — sections and blocks
@@ -192,23 +207,75 @@ The Markdown body is an ordered sequence of **sections** (`##` headings) contain
   behavior flags, never the type.
 - Other keys are block-type-specific (§4.3) or extensions (§12 rules apply).
 
-### 4.2 Block taxonomy (v0.1 — closed set, extended only by spec revision)
+### 4.2 Block vocabulary (v0.1 — a pack registry, extended only by spec revision)
+
+The block-type vocabulary is a **registry** with two layers: a tradition-neutral
+**core** every document may use, and **tradition packs** that contribute additional
+types. A document activates a pack by declaring it in frontmatter (§3.4):
+
+```yaml
+packs: [liturgy]
+```
+
+Normative rules:
+
+- **Core types are always valid.** No pack declaration, and no pack installation,
+  is ever required to use them.
+- **Pack-contributed types are valid only when their pack is declared.** A
+  registered pack's type used without that pack declared is `E-UNKNOWN-TYPE`, and
+  the diagnostic message MUST name the missing pack.
+- **The namespace lives in the registry, not the attribute.** Surface syntax is
+  unchanged: a document that declares `packs: [liturgy]` writes bare `type=psalm` —
+  there are no prefixed type names, and none may be introduced.
+- **Compiler consequence:** a conforming compiler MUST compile a document that uses
+  only core types with **no pack present** — packs are optional at every layer, and
+  no implementation may make a pack a hard dependency of the compile path.
+- The registry is closed per spec version: packs and their type lists are registered
+  only by spec revision, exactly as the taxonomy itself was in earlier drafts.
+  v0.1 registers one pack: `liturgy` (§4.2.2). Unknown pack ids draw
+  `W-UNKNOWN-PACK` (§3.4); types outside the document's active vocabulary (core +
+  declared packs) draw `E-UNKNOWN-TYPE` (§12).
+
+#### 4.2.1 Core types (tradition-neutral — always valid)
+
+| `type` | The moment it models | Notes |
+|---|---|---|
+| `song` | A song, led from the front or sung together | `ccli=<number>` licensed-song reference; `ref=` corpus/PD reference (parallel to `hymn`); stanza/verse groups are sub-cues (§7.1); **never embeds licensed lyrics** (see below) |
+| `reading` | Scripture reading | `citation=` (e.g. `"Isaiah 64:1-9"`), `translation=` (e.g. `web`, `rv1909`) |
+| `message` | Message/talk placeholder | Duration hint via `minutes=`; carries no manuscript by default |
+| `announcement` | Announcement item | URLs in content SHOULD render with QR affordances where surfaces support them |
+| `media` | A media moment (pre-roll, loop, video segment) | `ref=<media-id>` names its §10 manifest entry (`E-BAD-MEDIA-REF` if undeclared) |
+| `music-slot` | Instrumental/choir placeholder | `performer=` takes a **role slug**, never a name |
+| `rubric` | Directions (stand/sit, staging) | Never displayed on `main` (§8) unless a surface opts in |
+| `custom-text` | Anything the vocabulary lacks | The escape hatch; carries `label=` for human naming |
+
+**`song` licensing (normative).** `ccli=` carries a CCLI song number as a
+**reference** — worship.md documents and `.worship` bundles never embed licensed
+lyrics under this mechanism. Lyrics for a referenced song arrive per-tenant under
+the church's own license (e.g. CCLI/SongSelect), outside the document, or as
+church-typed content under a license attestation (§10.3). `ref=` references a
+corpus or public-domain song the same way `hymn` `ref=` references corpus/tune
+metadata; a `song` block MAY carry stanza content only when the document's author
+holds the right to include it (public domain, original, or attested per §10.3).
+
+#### 4.2.2 The `liturgy` pack
+
+Declared as `packs: [liturgy]`, this pack contributes the liturgical types:
 
 | `type` | The moment it models | Notes |
 |---|---|---|
 | `hymn` | Congregational song with stanzas | `ref=` corpus/tune metadata; stanzas are sub-cues (§7.1) |
 | `psalm` | Psalmody, spoken or sung | `.responsive`, `antiphon=`, `convention=` (e.g. `elw`, `lsb`) |
-| `reading` | Scripture reading | `citation=` (e.g. `"Isaiah 64:1-9"`), `translation=` (e.g. `web`, `rv1909`) |
 | `dialogue` | Versicle/response exchange | Line attribution per §4.4 |
 | `prayer` | Prayed text (collect, intercessions) | `.corporate` when the assembly prays in unison |
 | `confession` | Confession and forgiveness | **Motion-restricted by default** (§7.3) |
 | `creed` | Creedal affirmation | **Motion-restricted by default** (§7.3) |
 | `institution` | The words of institution | **Motion-restricted by default** (§7.3) |
-| `announcement` | Announcement item | URLs in content SHOULD render with QR affordances where surfaces support them |
 | `sermon-slot` | Sermon/homily placeholder | Duration hint via `minutes=`; carries no manuscript by default |
-| `music-slot` | Instrumental/choir placeholder | `performer=` takes a **role slug**, never a name |
-| `rubric` | Directions (stand/sit, staging) | Never displayed on `main` (§8) unless a surface opts in |
-| `custom-text` | Anything the taxonomy lacks | The escape hatch; carries `label=` for human naming |
+
+The §7.3 motion restrictions are part of this pack's contribution: they attach to
+the pack's reverence types (`confession`, `creed`, `institution`) and travel with
+the pack — a conforming renderer honors them whenever the pack is declared.
 
 ### 4.3 Block content
 
@@ -216,8 +283,8 @@ Block content is CommonMark, with two structural extensions:
 
 - **Attributed lines** (§4.4) inside `dialogue`, `psalm`, `confession`, `creed`,
   and `prayer` blocks.
-- **Stanza breaks** in `hymn` and `psalm` blocks: a line containing only `~` splits
-  stanzas/verse-groups; stanzas number from 1 in document order.
+- **Stanza breaks** in `hymn`, `psalm`, and `song` blocks: a line containing only
+  `~` splits stanzas/verse-groups; stanzas number from 1 in document order.
 
 Human-readable strings anywhere in the body accept the language-map convention (§9).
 
@@ -290,7 +357,8 @@ vocabulary.
 ### 7.1 Implicit cues
 
 - Every block has cue `block:<id>`.
-- Stanza/verse-group `n` of a `hymn` or `psalm` block has sub-cue `block:<id>#s<n>`.
+- Stanza/verse-group `n` of a `hymn`, `psalm`, or `song` block has sub-cue
+  `block:<id>#s<n>`.
 - Cue order defaults to document order (sections, then blocks, then sub-cues).
 
 ### 7.2 `cues` frontmatter
@@ -310,14 +378,17 @@ cues:
 omit cues (omitted cues remain reachable manually). `on` names are an open
 vocabulary; `pre-roll` and `service-start` are RESERVED with the semantics shown.
 
-### 7.3 Motion restrictions (normative)
+### 7.3 Motion restrictions (normative — contributed by the `liturgy` pack)
 
-Blocks of type `confession`, `creed`, and `institution` have motion class `none`
-by default. A conforming renderer MUST NOT animate these blocks — no transitions,
-no background motion, no reveals — unless the document itself sets an explicit
-`motion=` attribute on that block. Themes and runtime settings MUST NOT override
-this default silently. *(Rationale: there are moments in a liturgy during which
-nothing should move. The format encodes that judgment so no tool has to relearn it.)*
+Blocks of type `confession`, `creed`, and `institution` — the `liturgy` pack's
+reverence types (§4.2.2) — have motion class `none` by default. A conforming
+renderer MUST NOT animate these blocks — no transitions, no background motion, no
+reveals — unless the document itself sets an explicit `motion=` attribute on that
+block. Themes and runtime settings MUST NOT override this default silently.
+*(Rationale: there are moments in a liturgy during which nothing should move. The
+format encodes that judgment so no tool has to relearn it.)* Future packs register
+their own motion-restricted types the same way; core types carry no motion
+restriction by default.
 
 ---
 
@@ -457,11 +528,13 @@ fonts/…, theme/…       OPTIONAL
 The family design rule (shared with bulletin.md): **unknown things are surfaced,
 never silently dropped.**
 
-- Unknown top-level keys, surface names, block attributes: preserved on round-trip,
-  reported as `W-*` diagnostics.
-- Unknown **block types** are invalid (`E-UNKNOWN-TYPE`) — the taxonomy is closed
-  by design (Rule-2-style validation depends on it); `custom-text` is the escape
-  hatch.
+- Unknown top-level keys, surface names, pack ids, block attributes: preserved on
+  round-trip, reported as `W-*` diagnostics.
+- Block types outside the document's **active vocabulary** — the core types plus
+  the types of its declared packs (§4.2) — are invalid (`E-UNKNOWN-TYPE`); the
+  vocabulary is closed by design (Rule-2-style validation depends on it), and
+  `custom-text` is the escape hatch. When the type belongs to a registered pack
+  the document does not declare, the diagnostic MUST name that pack.
 - Extension attributes MUST be namespaced `x-<vendor>-<name>` and are preserved;
   un-namespaced unknown attributes draw `W-UNKNOWN-ATTR`.
 
@@ -475,13 +548,13 @@ never silently dropped.**
 | `E-SPEC-VERSION` | fatal | Document targets a spec version the implementation does not accept (§14) |
 | `E-DUP-ID` | error | Duplicate block/section id |
 | `E-BAD-ROLE` | error | Attributed line label doesn't resolve to a declared role |
-| `E-UNKNOWN-TYPE` | error | Block type outside the v0.1 taxonomy |
+| `E-UNKNOWN-TYPE` | error | Block type outside the document's active vocabulary (core + declared packs, §4.2) |
 | `E-BAD-CUE` | error | `cues.sequence`/trigger references a nonexistent cue |
 | `E-MISSING-LANG` | error | Language map lacks a declared service language |
 | `E-DANGLING-MEDIA` | error | Media hash unresolvable at preparation time |
 | `E-BAD-MEDIA-REF` | error | Block references an undeclared media id |
 | `E-INCOMPLETE-BUNDLE` / `E-TAMPERED-BUNDLE` | fatal | §11 |
-| `W-UNKNOWN-KEY` / `W-UNKNOWN-SURFACE` / `W-UNKNOWN-ATTR` | warning | Preserved unknowns (§12) |
+| `W-UNKNOWN-KEY` / `W-UNKNOWN-SURFACE` / `W-UNKNOWN-ATTR` / `W-UNKNOWN-PACK` | warning | Preserved unknowns (§3.4, §12) |
 | `W-MISSING-LANG` | warning | Plain string serving a multilingual service |
 | `W-PERSON-SUSPECT` | warning | Person-shaped value pattern (§6.3) |
 
@@ -522,15 +595,19 @@ yields a fully conforming worship.md implementation.
 | worship.md construct | bulletin.md construct |
 |---|---|
 | Section (`##`) | `## <title> {.section …}` grouping |
-| `hymn` block | `{.section type=hymn ref=<id>}` with title + stanza count |
+| `hymn`, `song` blocks | `{.section type=hymn ref=<id>}` with title + stanza count when the block carries stanzas; a reference-only block (`ccli=`/`ref=` with no content) is a titled placeholder |
 | `psalm` block (`.responsive`) | Responsive-reading section with attributed lines |
 | `reading` block | Scripture section: citation (+ text when the document carries it) |
 | `dialogue`, `confession`, `creed`, `prayer` | Attributed-line sections |
-| `sermon-slot`, `music-slot` | Titled placeholder sections |
+| `sermon-slot`, `message`, `music-slot` | Titled placeholder sections (`sermon-slot` and `message` both map to `type=sermon`) |
 | `announcement` blocks | Announcements section (aggregated) |
 | `rubric` blocks | Italicized rubric lines (bulletin's print conventions) |
 | `service.languages` + surface `print.language` | Emitted document's language (or side-by-side layout when `both-side-by-side`) |
-| `media`, `cues`, `surfaces`, `theme` | **Not emitted** — presentation-plane data has no bulletin meaning |
+| `media` blocks, `media`, `cues`, `surfaces`, `theme` | **Not emitted** — presentation-plane data has no bulletin meaning |
+
+Reference attributes (`ccli=`, `ref=`) and runtime hints (`minutes=`, `performer=`)
+are not emitted — a bulletin names the moment; licensing and duration live in
+other planes.
 
 Emission fixtures (worship.md in → bulletin.md out, validated against the bulletin
 conformance contract) accompany the reference implementation.

@@ -2,6 +2,7 @@
 # NEGATIVE FIXTURE — a block background= names a media id the manifest never
 # declares. Expected: E-BAD-MEDIA-REF (SPEC §10.2).
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]

@@ -9,24 +9,75 @@
  * the serializer synthesizes canonical text when raw is absent.
  */
 
-/** The closed v0.1 block taxonomy (SPEC §4.2) — extended only by spec revision. */
-export const BLOCK_TYPES = [
-  "hymn",
-  "psalm",
+/**
+ * The tradition-neutral core block types (SPEC §4.2.1) — always valid, with no
+ * pack declared and no pack installed.
+ */
+export const CORE_BLOCK_TYPES = [
+  "song",
   "reading",
-  "dialogue",
-  "prayer",
-  "confession",
-  "creed",
-  "institution",
+  "message",
   "announcement",
-  "sermon-slot",
+  "media",
   "music-slot",
   "rubric",
   "custom-text",
 ] as const;
 
+/**
+ * The v0.1 pack registry (SPEC §4.2): pack id → the block types that pack
+ * contributes. Registered only by spec revision — the vocabulary stays closed
+ * per document (core + declared packs). v0.1 registers one pack: `liturgy`.
+ */
+export const PACK_REGISTRY = {
+  liturgy: [
+    "hymn",
+    "psalm",
+    "dialogue",
+    "prayer",
+    "confession",
+    "creed",
+    "institution",
+    "sermon-slot",
+  ],
+} as const satisfies Record<string, readonly string[]>;
+
+export type PackId = keyof typeof PACK_REGISTRY;
+
+/** Every block type the v0.1 registry knows: core plus all registered packs. */
+export const BLOCK_TYPES = [...CORE_BLOCK_TYPES, ...PACK_REGISTRY.liturgy] as const;
+
 export type BlockType = (typeof BLOCK_TYPES)[number];
+export type CoreBlockType = (typeof CORE_BLOCK_TYPES)[number];
+
+const CORE_SET: ReadonlySet<string> = new Set(CORE_BLOCK_TYPES);
+
+/**
+ * The registered pack that contributes `type`, or undefined for core types and
+ * types no registered pack contributes (SPEC §4.2 — the E-UNKNOWN-TYPE message
+ * names the missing pack when there is one to name).
+ */
+export function packOfType(type: string): PackId | undefined {
+  for (const [pack, types] of Object.entries(PACK_REGISTRY)) {
+    if ((types as readonly string[]).includes(type)) return pack as PackId;
+  }
+  return undefined;
+}
+
+/**
+ * The block types valid for a document declaring `packs` (SPEC §3.4, §4.2):
+ * the core, plus every declared pack's contribution. Unknown pack ids
+ * contribute nothing (they draw W-UNKNOWN-PACK at the validator layer).
+ */
+export function blockTypesForPacks(packs: readonly string[]): Set<string> {
+  const types = new Set<string>(CORE_SET);
+  for (const pack of packs) {
+    for (const type of (PACK_REGISTRY as Record<string, readonly string[]>)[pack] ?? []) {
+      types.add(type);
+    }
+  }
+  return types;
+}
 
 /** One human-readable line, optionally scoped to a language via `@<lang>:` (SPEC §9.1). */
 export interface LangLine {

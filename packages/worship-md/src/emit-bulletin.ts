@@ -15,10 +15,13 @@
  * Appendix A leaves gaps; this emitter pins them (fixtures byte-pin each):
  * - A worship `##` section becomes a bulletin `## <title> {.section
  *   type=custom}` grouping header; its blocks follow as their own sections.
- * - `hymn` → `type=hymn ref=<block id>`: the title lives in the heading, the
- *   body carries the stanza count (`<n> stanzas`; count = stanza breaks + 1).
- *   Hymn text is NOT emitted — bulletins print licensed hymnody via their own
- *   licensing pipeline, never via this projection.
+ * - `hymn` and `song` → `type=hymn ref=<block id>`: the title lives in the
+ *   heading; when the block carries stanza content the body is the stanza
+ *   count (`<n> stanzas`; count = stanza breaks + 1), and a reference-only
+ *   block (`ccli=`/`ref=` with no stanza content — the common contemporary
+ *   shape) is a titled placeholder. Hymn/song text is NOT emitted — bulletins
+ *   print licensed songs via their own licensing pipeline, never via this
+ *   projection. `ccli=`/`ref=` are references, not print content (Appendix A).
  * - The attributed-line family (`psalm`, `dialogue`, `confession`, `creed`,
  *   `prayer` — the SPEC §4.3 attributed types) maps to `type=responsive` when
  *   the block contains attributed lines. Role mapping: the `assembly` role
@@ -33,9 +36,11 @@
  * - `reading` → `type=scripture`; the body opens with `<citation>
  *   (<translation>)` when the attrs carry them, then any reading text or
  *   rubric lines the document holds.
- * - `sermon-slot` → `type=sermon`, `music-slot` → `type=music`: titled
- *   placeholders. `minutes=` (a runtime duration hint) and `performer=` (a
- *   role slug, not a printable name) are not emitted.
+ * - `sermon-slot` and `message` → `type=sermon`, `music-slot` → `type=music`:
+ *   titled placeholders. `minutes=` (a runtime duration hint) and `performer=`
+ *   (a role slug, not a printable name) are not emitted.
+ * - `media` blocks are NOT emitted — presentation-plane, exactly like the
+ *   `media` manifest itself (Appendix A).
  * - `announcement` blocks aggregate into ONE trailing `## Announcements
  *   {.section type=announcements}` section: each block contributes its title
  *   as a bold line, then its content. The heading is "Announcements" in v0
@@ -246,12 +251,25 @@ function emitBlock(block: Block, ctx: EmitContext): OutSection | null {
   const title = blockTitle(block, ctx);
   const type = block.type ?? "";
 
-  if (type === "hymn") {
+  if (type === "hymn" || type === "song") {
+    // Reference-only blocks (ccli=/ref= and no stanza content — the common
+    // contemporary shape) are titled placeholders; a stanza count of a block
+    // that carries no stanzas would be an invention (module header).
+    const hasStanzaContent = block.content.some(
+      (n) => n.kind !== "raw" || n.raw.trim() !== "",
+    );
+    if (!hasStanzaContent) {
+      return { heading: headingLine(title, "hymn", block.id), chunks: [] };
+    }
     const stanzas = block.content.filter((n) => n.kind === "stanzaBreak").length + 1;
     return {
       heading: headingLine(title, "hymn", block.id),
       chunks: [`${stanzas} ${stanzas === 1 ? "stanza" : "stanzas"}`],
     };
+  }
+
+  if (type === "media") {
+    return null; // presentation-plane, like the media manifest (Appendix A)
   }
 
   if (type === "reading") {
@@ -273,7 +291,7 @@ function emitBlock(block: Block, ctx: EmitContext): OutSection | null {
     return { heading: headingLine(title, fallback), chunks: contentChunks(block.content, ctx, false) };
   }
 
-  if (type === "sermon-slot") {
+  if (type === "sermon-slot" || type === "message") {
     return { heading: headingLine(title, "sermon"), chunks: [] };
   }
 

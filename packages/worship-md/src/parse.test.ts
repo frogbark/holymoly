@@ -14,6 +14,7 @@ import type { AttributedLineNode, ParagraphNode, RubricTextNode } from "./model.
 
 const FM = `---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]
@@ -91,8 +92,8 @@ describe("document structure (SPEC §4)", () => {
 
   it("records heading line numbers counting from the top of the file", () => {
     const { document } = doc("\n## Word {#word .section}\n");
-    // FM spans lines 1-11; the blank body line is 12; the heading is line 13.
-    expect(document.sections[0]!.line).toBe(13);
+    // FM spans lines 1-12; the blank body line is 13; the heading is line 14.
+    expect(document.sections[0]!.line).toBe(14);
   });
 });
 
@@ -198,6 +199,56 @@ describe("stanza breaks and rubric text (SPEC §4.3)", () => {
   });
 });
 
+describe("pack-registry vocabulary (SPEC §3.4, §4.2)", () => {
+  // FM without a packs: key — only core types are active.
+  const CORE_FM = FM.replace("packs: [liturgy]\n", "");
+
+  it("core types are valid with no packs declared", () => {
+    expect(
+      errorCodes(
+        "\n## Worship {#w .section}\n\n### Opening {#opening type=song ccli=9990101}\n\n### Talk {#talk type=message minutes=20}\n\n### Loop {#loop type=media ref=pre-roll}\n",
+        CORE_FM,
+      ),
+    ).toEqual([]);
+  });
+
+  it("a liturgy-pack type without the pack declared is E-UNKNOWN-TYPE naming the pack", () => {
+    const result = doc("\n## Word {#w .section}\n\n### Psalm {#psalm type=psalm}\n", CORE_FM);
+    const diag = result.diagnostics.find((d) => d.code === "E-UNKNOWN-TYPE");
+    expect(diag?.severity).toBe("error");
+    expect(diag?.message).toContain("'liturgy'");
+    expect(diag?.message).toContain("packs: [liturgy]");
+  });
+
+  it("the same document with packs: [liturgy] declared is valid — bare type=, no prefix", () => {
+    expect(errorCodes("\n## Word {#w .section}\n\n### Psalm {#psalm type=psalm}\n")).toEqual([]);
+  });
+
+  it("song blocks split stanzas/verse groups on ~ like hymn and psalm", () => {
+    const { document } = doc(
+      "\n## W {#w .section}\n\n### S {#s type=song ref=pd-synth}\n\nverse one line\n~\nverse two line\n",
+      CORE_FM,
+    );
+    const kinds = document.sections[0]!.blocks[0]!.content.map((n) => n.kind);
+    expect(kinds).toContain("stanzaBreak");
+  });
+
+  it("song ccli=/ref=, message minutes=, and media ref= draw no W-UNKNOWN-ATTR", () => {
+    const result = doc(
+      "\n## W {#w .section}\n\n### A {#a type=song ccli=9990101 ref=pd-synth}\n\n### B {#b type=message minutes=25}\n\n### C {#c type=media ref=loop}\n",
+      CORE_FM,
+    );
+    expect(result.diagnostics.filter((d) => d.code === "W-UNKNOWN-ATTR")).toEqual([]);
+  });
+
+  it("an unregistered pack contributes no types — its types stay E-UNKNOWN-TYPE", () => {
+    const fm = FM.replace("packs: [liturgy]", "packs: [synthpack]");
+    const result = doc("\n## W {#w .section}\n\n### X {#x type=skit}\n", fm);
+    const diag = result.diagnostics.find((d) => d.code === "E-UNKNOWN-TYPE");
+    expect(diag?.message).toContain("custom-text");
+  });
+});
+
 describe("body diagnostics (SPEC §12.1)", () => {
   it("E-DUP-ID on duplicate ids, across sections and blocks", () => {
     expect(
@@ -205,12 +256,12 @@ describe("body diagnostics (SPEC §12.1)", () => {
     ).toEqual(["E-DUP-ID"]);
   });
 
-  it("E-UNKNOWN-TYPE on a type outside the taxonomy", () => {
+  it("E-UNKNOWN-TYPE on a type outside the active vocabulary", () => {
     const result = doc("\n## S {#s .section}\n\n### X {#x type=skit}\n");
     const diag = result.diagnostics.find((d) => d.code === "E-UNKNOWN-TYPE");
     expect(diag?.severity).toBe("error");
     expect(diag?.message).toContain("skit");
-    expect(diag?.line).toBe(15); // FM lines 1-11, blank 12, ## 13, blank 14, ### 15
+    expect(diag?.line).toBe(16); // FM lines 1-12, blank 13, ## 14, blank 15, ### 16
   });
 
   it("E-UNKNOWN-TYPE with a missing-type message when type= is absent", () => {

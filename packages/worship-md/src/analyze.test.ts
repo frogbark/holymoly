@@ -27,6 +27,7 @@ const docWith = (frontmatterExtras: string) =>
   parseDocument(
     `---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]
@@ -90,6 +91,7 @@ describe("E-BAD-MEDIA-REF (SPEC §10.2)", () => {
     parseDocument(
       `---
 worship: "0.1"
+packs: [liturgy]
 service:
   date: 2026-11-29
   languages: [en]
@@ -121,5 +123,38 @@ One synthetic line.
     expect(analyzeDocument(withBackground("", "bg-anything"))).toMatchObject([
       { code: "E-BAD-MEDIA-REF" },
     ]);
+  });
+
+  const withMediaBlock = (media: string, blockLine: string) =>
+    parseDocument(
+      `---
+worship: "0.1"
+service:
+  date: 2026-08-02
+  languages: [en]
+congregation:
+  ref: "5f1c9a70-3e42-4b8d-a1f6-08c2d94e7b31"
+roles: [host, assembly]
+${media}---
+
+## Pre-Service {#p .section}
+
+${blockLine}
+`,
+    ).document;
+
+  it("a media block's ref= must name a declared media id (SPEC §4.2.1)", () => {
+    expect(
+      analyzeDocument(withMediaBlock(MEDIA, "### Loop {#loop type=media ref=bg-declared}")),
+    ).toEqual([]);
+    expect(
+      analyzeDocument(withMediaBlock(MEDIA, "### Loop {#loop type=media ref=bg-undeclared}")),
+    ).toMatchObject([{ code: "E-BAD-MEDIA-REF" }]);
+  });
+
+  it("ref= on non-media blocks is a corpus/CCLI reference, never checked as a media id", () => {
+    expect(
+      analyzeDocument(withMediaBlock(MEDIA, "### Song {#song type=song ref=pd-not-a-media-id}")),
+    ).toEqual([]);
   });
 });

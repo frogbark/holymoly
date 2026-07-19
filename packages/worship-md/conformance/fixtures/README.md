@@ -48,6 +48,9 @@ non-conforming documents are preserved exactly, never silently rewritten.
 | `05-bad-cue-ref` | cue passes the `block:` pattern but the block doesn't exist | `E-BAD-CUE` |
 | `06-bad-media-ref` | block `background=` names an undeclared media id | `E-BAD-MEDIA-REF` |
 | `07-slug-not-a-label` | map-form roles: the slug is not the display label (§3.3) | `E-BAD-ROLE` |
+| `08-missing-pack` | liturgy-pack type used without `packs: [liturgy]` declared (§3.4, §4.2); the message names the missing pack | `E-UNKNOWN-TYPE` |
+| `09-person-key-in-song` | person-shaped key in a `song` block's attributes (§6 covers info-tag attrs) | `E-PERSON-DATA` |
+| `10-person-key-in-message` | folded contact key (`E-Mail`) in a `message` block's attributes | `E-PERSON-DATA` |
 
 ## emission/ — bulletin.md emission (S-06, SPEC Appendix A)
 
@@ -59,6 +62,7 @@ change: `worship-md emit-bulletin <fixture>.worship.md`.
 
 | Fixture | Exercises | Notes |
 |---|---|---|
-| `01-eucharist-en` | full block-type sweep: hymn (stanza count), dialogue/psalm/creed → responsive, reading → scripture, sermon-slot, institution fallback, rubric text | media/cues/surfaces are not emitted |
+| `01-eucharist-en` | full liturgy-pack sweep: hymn (stanza count), dialogue/psalm/creed → responsive, reading → scripture, sermon-slot, institution fallback, rubric text | media/cues/surfaces are not emitted |
 | `02-servicio-es` | monolingual Spanish service emits Spanish content | primary-language default |
 | `03-bilingual` | `@es:`/`@en:` line variants + language-mapped section titles; `print: both-side-by-side` | v0 emits primary (es) only, with `W-EMIT-LANG` |
+| `04-setlist-en` | core-type sweep (no packs): reference-only songs → titled hymn-style placeholders, song with original stanzas → stanza count, message → sermon placeholder, media block skipped, announcements aggregated | `ccli=`/`ref=` never reach print |
