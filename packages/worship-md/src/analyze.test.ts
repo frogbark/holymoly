@@ -80,6 +80,58 @@ describe("E-BAD-CUE (SPEC §7.2)", () => {
     ]);
   });
 
+  it("accepts an in-range stanza sub-cue on a stanza-bearing block", () => {
+    // opening-hymn is a hymn with two stanzas (one `~` separator) — #s2 is in range.
+    expect(analyzeDocument(docWith("cues:\n  sequence: [block:opening-hymn#s2]\n"))).toEqual([]);
+  });
+
+  it("rejects a stanza sub-cue on a block type that carries no stanzas (SPEC §7.1)", () => {
+    // greeting is a dialogue block — dialogue is not in hymn/psalm/song, so it has no sub-cues.
+    const diagnostics = analyzeDocument(docWith("cues:\n  sequence: [block:greeting#s1]\n"));
+    expect(diagnostics).toMatchObject([
+      { code: "E-BAD-CUE", severity: "error", path: "cues.sequence[0]" },
+    ]);
+  });
+
+  it("rejects a stanza sub-cue whose number is out of range for the block (SPEC §7.1, §4.3)", () => {
+    // opening-hymn only has 2 stanzas — #s5 does not exist.
+    const diagnostics = analyzeDocument(docWith("cues:\n  sequence: [block:opening-hymn#s5]\n"));
+    expect(diagnostics).toMatchObject([
+      { code: "E-BAD-CUE", severity: "error", path: "cues.sequence[0]" },
+    ]);
+  });
+
+  it("gives distinct, specific messages for the non-stanza-type and out-of-range cases", () => {
+    const nonStanza = analyzeDocument(docWith("cues:\n  sequence: [block:greeting#s1]\n"));
+    const outOfRange = analyzeDocument(docWith("cues:\n  sequence: [block:opening-hymn#s5]\n"));
+    const nonStanzaMessage = nonStanza[0]!.message;
+    const outOfRangeMessage = outOfRange[0]!.message;
+    expect(nonStanzaMessage).not.toEqual(outOfRangeMessage);
+    // Each message names its own specific problem, not the other's.
+    expect(nonStanzaMessage).toMatch(/dialogue/);
+    expect(nonStanzaMessage).toMatch(/stanza/);
+    expect(outOfRangeMessage).toMatch(/s5|5/);
+    expect(outOfRangeMessage).toMatch(/2/); // the actual stanza count
+  });
+
+  it("applies the same stanza sub-cue checks to cues.on.<trigger>.go targets", () => {
+    expect(
+      analyzeDocument(docWith("cues:\n  on:\n    service-start: { go: block:opening-hymn#s2 }\n")),
+    ).toEqual([]);
+    expect(
+      analyzeDocument(docWith("cues:\n  on:\n    service-start: { go: block:greeting#s1 }\n")),
+    ).toMatchObject([
+      { code: "E-BAD-CUE", severity: "error", path: "cues.on.service-start.go" },
+    ]);
+    expect(
+      analyzeDocument(
+        docWith("cues:\n  on:\n    service-start: { go: block:opening-hymn#s5 }\n"),
+      ),
+    ).toMatchObject([
+      { code: "E-BAD-CUE", severity: "error", path: "cues.on.service-start.go" },
+    ]);
+  });
+
   it("leaves entries outside the block: namespace to the structural schema (S-03)", () => {
     const document = docWith("cues:\n  sequence: [opening-hymn]\n");
     expect(analyzeDocument(document)).toEqual([]);
