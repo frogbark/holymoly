@@ -8,7 +8,12 @@
  * entry point that would drag the filesystem-reading schema loader along.
  */
 
-/** Banned personal-data keys (SPEC §6, minimum set). */
+/**
+ * Banned personal-data keys (SPEC §6, minimum set). Matching is case-insensitive
+ * with separator folding: `First-Name`, `first_name`, and `firstname` all match.
+ * Presence of any of these as a KEY anywhere in a document's data is fatal
+ * E-PERSON-DATA — there is no conforming mode in which this is a warning.
+ */
 export const BANNED_PERSON_KEYS = [
   "name",
   "first_name",

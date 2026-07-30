@@ -308,18 +308,26 @@ describe("purity: the parser stack never touches node APIs", () => {
     "emit-bulletin.ts",
   ];
 
-  const readModule = (name: string): string =>
-    readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+  /**
+   * Read a module with comments stripped, so these assertions are about CODE
+   * and not about prose. Without this, a docstring that merely NAMES a node API
+   * in order to explain why the module avoids it would fail the scan — the
+   * regexes cannot tell an import from a sentence about imports.
+   */
+  const readModuleCode = (name: string): string =>
+    readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "") // block and JSDoc comments
+      .replace(/^\s*\/\/.*$/gm, ""); // whole-line comments
 
-  const expectPure = (name: string, source: string): void => {
-    expect(source, `src/${name}`).not.toMatch(/from "node:/);
-    expect(source, `src/${name}`).not.toMatch(/require\(/);
-    expect(source, `src/${name}`).not.toMatch(/\bprocess\./);
-    expect(source, `src/${name}`).not.toMatch(/import\.meta\.url/);
+  const expectPure = (name: string, code: string): void => {
+    expect(code, `src/${name}`).not.toMatch(/from "node:/);
+    expect(code, `src/${name}`).not.toMatch(/require\(/);
+    expect(code, `src/${name}`).not.toMatch(/\bprocess\./);
+    expect(code, `src/${name}`).not.toMatch(/import\.meta/);
   };
 
   it.each(PURE_MODULES)("src/%s has no node builtins or process access", (name) => {
-    expectPure(name, readModule(name));
+    expectPure(name, readModuleCode(name));
   });
 
   /**
@@ -330,14 +338,19 @@ describe("purity: the parser stack never touches node APIs", () => {
    * the test that would have caught `./core` re-exporting the validator.
    */
   it("the ./core entry's whole import graph is pure, transitively", () => {
+    // Every way one module can name another: `import|export ... from "x"`, a
+    // bare side-effect `import "x"`, and a dynamic `import("x")`. Matching only
+    // ` from "` would walk right past a side-effect import — which is precisely
+    // how a node builtin could enter the graph without this test noticing.
+    const RELATIVE_SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*"(\.[^"]+)"/g;
     const seen = new Set<string>();
 
     const walk = (name: string): void => {
       if (seen.has(name)) return;
       seen.add(name);
-      const source = readModule(name);
-      expectPure(name, source);
-      for (const match of source.matchAll(/ from "(\.[^"]+)"/g)) {
+      const code = readModuleCode(name);
+      expectPure(name, code);
+      for (const match of code.matchAll(RELATIVE_SPECIFIER)) {
         walk(match[1]!.replace(/^\.\//, "").replace(/\.js$/, ".ts"));
       }
     };
