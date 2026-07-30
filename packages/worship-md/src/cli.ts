@@ -19,8 +19,8 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { analyzeDocument } from "./analyze.js";
 import { packBundle, unpackBundle, verifyBundle } from "./bundle.js";
+import { WORSHIP_MD_SPEC_VERSION } from "./core.js";
 import { emitBulletin } from "./emit-bulletin.js";
-import { WORSHIP_MD_SPEC_VERSION } from "./index.js";
 import { parseDocument } from "./parse.js";
 import { hasErrors, validateDocument, type Diagnostic } from "./validate.js";
 

@@ -22,8 +22,8 @@ const addFormats = addFormatsImport as unknown as (ajv: InstanceType<typeof Ajv2
 import { analyzeDocument } from "./analyze.js";
 import { hasErrors, type Diagnostic, type Severity } from "./diagnostics.js";
 import { extractFrontmatter } from "./frontmatter.js";
-import { findPersonDataKeys } from "./index.js";
 import { PACK_REGISTRY } from "./model.js";
+import { findPersonDataKeys } from "./person-data.js";
 import { parseDocument } from "./parse.js";
 
 export { hasErrors, type Diagnostic, type Severity };

@@ -297,20 +297,71 @@ describe("body diagnostics (SPEC §12.1)", () => {
 
 describe("purity: the parser stack never touches node APIs", () => {
   const PURE_MODULES = [
+    "core.ts",
     "parse.ts",
     "serialize.ts",
     "analyze.ts",
     "model.ts",
     "frontmatter.ts",
     "diagnostics.ts",
+    "person-data.ts",
     "emit-bulletin.ts",
   ];
 
+  /**
+   * Read a module with comments stripped, so these assertions are about CODE
+   * and not about prose. Without this, a docstring that merely NAMES a node API
+   * in order to explain why the module avoids it would fail the scan — the
+   * regexes cannot tell an import from a sentence about imports.
+   */
+  const readModuleCode = (name: string): string =>
+    readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "") // block and JSDoc comments
+      .replace(/^\s*\/\/.*$/gm, ""); // whole-line comments
+
+  const expectPure = (name: string, code: string): void => {
+    expect(code, `src/${name}`).not.toMatch(/from "node:/);
+    expect(code, `src/${name}`).not.toMatch(/require\(/);
+    expect(code, `src/${name}`).not.toMatch(/\bprocess\./);
+    expect(code, `src/${name}`).not.toMatch(/import\.meta/);
+  };
+
   it.each(PURE_MODULES)("src/%s has no node builtins or process access", (name) => {
-    const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
-    expect(source).not.toMatch(/from "node:/);
-    expect(source).not.toMatch(/require\(/);
-    expect(source).not.toMatch(/\bprocess\./);
-    expect(source).not.toMatch(/import\.meta\.url/);
+    expectPure(name, readModuleCode(name));
+  });
+
+  /**
+   * The per-module check above is necessary but not sufficient for an ENTRY
+   * POINT: core.ts is a barrel, so a node builtin one hop away would leave its
+   * own source spotless while still breaking every browser consumer. Walk the
+   * relative-import graph and prove the whole reachable set is pure — this is
+   * the test that would have caught `./core` re-exporting the validator.
+   */
+  it("the ./core entry's whole import graph is pure, transitively", () => {
+    // Every way one module can name another: `import|export ... from "x"`, a
+    // bare side-effect `import "x"`, and a dynamic `import("x")`. Matching only
+    // ` from "` would walk right past a side-effect import — which is precisely
+    // how a node builtin could enter the graph without this test noticing.
+    const RELATIVE_SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*"(\.[^"]+)"/g;
+    const seen = new Set<string>();
+
+    const walk = (name: string): void => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      const code = readModuleCode(name);
+      expectPure(name, code);
+      for (const match of code.matchAll(RELATIVE_SPECIFIER)) {
+        walk(match[1]!.replace(/^\.\//, "").replace(/\.js$/, ".ts"));
+      }
+    };
+
+    walk("core.ts");
+
+    // Sanity: the walk really did reach the leaves, and really did stop short
+    // of the node-only modules.
+    expect([...seen]).toEqual(expect.arrayContaining(PURE_MODULES));
+    expect([...seen]).not.toContain("validate.ts");
+    expect([...seen]).not.toContain("bundle.ts");
+    expect([...seen]).not.toContain("index.ts");
   });
 });
