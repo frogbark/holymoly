@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 /**
- * S-04 purity pin: parse, analyze, and serialize are PURE modules — they run
- * under jsdom (a browser-like environment) with no node:fs, node:url, or
- * process access. The document below is embedded as a constant precisely so
- * this test needs no filesystem: the modules under test never touch node APIs.
- * (parse.test.ts additionally scans the module sources for node imports.)
+ * Purity pin: parse, analyze, and serialize are PURE modules — they run under
+ * jsdom (a browser-like environment) with no node:fs, node:url, or process
+ * access. The document below is embedded as a constant precisely so this test
+ * needs no filesystem: the modules under test never touch node APIs.
+ * (parse.test.ts additionally scans the module sources for node imports, and
+ * walks the ./core.js import graph transitively.)
+ *
+ * The second describe block below imports the PUBLIC `./core.js` entry point —
+ * the module behind the `@holymoly/worship-md/core` export — rather than the
+ * individual modules. That is the difference that matters to a downstream
+ * bundler: the individual modules being pure is worth nothing if the only door
+ * into the package drags the schema loader in with it.
  */
 import { describe, expect, it } from "vitest";
 
 import { analyzeDocument } from "./analyze.js";
+import * as core from "./core.js";
 import { emitBulletin } from "./emit-bulletin.js";
 import { parseDocument } from "./parse.js";
 import { serializeDocument } from "./serialize.js";
@@ -72,5 +80,47 @@ describe("the parser stack runs in a browser-like environment", () => {
     expect(diagnostics).toEqual([]);
     expect(text).toContain('bulletin_spec: "1.0"');
     expect(text).toContain("{.section type=hymn ref=opening-hymn}");
+  });
+});
+
+describe("the ./core entry point runs in a browser-like environment", () => {
+  it("drives the whole pure stack through the public entry alone", () => {
+    const { document: parsed, diagnostics } = core.parseDocument(DOCUMENT);
+    expect(diagnostics.filter((d) => d.severity !== "warning")).toEqual([]);
+    expect(core.analyzeDocument(parsed)).toEqual([]);
+    expect(core.hasErrors(diagnostics)).toBe(false);
+    expect(core.serializeDocument(parsed)).toBe(DOCUMENT);
+    expect(core.emitBulletin(parsed).text).toContain('bulletin_spec: "1.0"');
+  });
+
+  it("carries the vocabulary a browser consumer needs", () => {
+    expect(core.WORSHIP_MD_SPEC_VERSION).toBe("0.1.0-draft");
+    expect(core.WORSHIP_MD_EXTENSION).toBe(".worship.md");
+    expect(core.CORE_BLOCK_TYPES).toContain("song");
+    expect(core.BLOCK_TYPES).toContain("hymn");
+    expect(core.packOfType("hymn")).toBe("liturgy");
+    expect(core.packOfType("song")).toBeUndefined();
+    expect(core.blockTypesForPacks(["liturgy"])).toContain("psalm");
+    expect(Object.keys(core.PACK_REGISTRY)).toEqual(["liturgy"]);
+    expect(core.parseInfoTag("### T {#t type=hymn}")).not.toBeNull();
+    expect(core.splitFrontmatter(DOCUMENT)?.body.startsWith("\n## Gathering")).toBe(true);
+  });
+
+  it("enforces roles-not-people (SPEC §6) without the node validator", () => {
+    expect(core.findPersonDataKeys({ roles: { lector: { email: "x@y.z" } } })).toEqual([
+      { path: "roles.lector.email", key: "email" },
+    ]);
+    expect(core.findPersonDataKeys({ congregation: { display_name: "Synthetic" } })).toEqual([]);
+    expect(core.BANNED_PERSON_KEYS).toContain("roster");
+  });
+
+  it("does NOT re-export the node-only validator or bundle tooling", () => {
+    // The whole point of the split: reaching validate.js evaluates a
+    // readFileSync at module scope, so `./core` must not be a path to it.
+    const exported = Object.keys(core);
+    expect(exported).toContain("parseDocument"); // the negative below is not vacuous
+    for (const name of ["validateDocument", "worshipSchema", "packBundle", "verifyBundle"]) {
+      expect(exported).not.toContain(name);
+    }
   });
 });

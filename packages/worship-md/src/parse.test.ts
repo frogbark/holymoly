@@ -297,20 +297,58 @@ describe("body diagnostics (SPEC §12.1)", () => {
 
 describe("purity: the parser stack never touches node APIs", () => {
   const PURE_MODULES = [
+    "core.ts",
     "parse.ts",
     "serialize.ts",
     "analyze.ts",
     "model.ts",
     "frontmatter.ts",
     "diagnostics.ts",
+    "person-data.ts",
     "emit-bulletin.ts",
   ];
 
+  const readModule = (name: string): string =>
+    readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+
+  const expectPure = (name: string, source: string): void => {
+    expect(source, `src/${name}`).not.toMatch(/from "node:/);
+    expect(source, `src/${name}`).not.toMatch(/require\(/);
+    expect(source, `src/${name}`).not.toMatch(/\bprocess\./);
+    expect(source, `src/${name}`).not.toMatch(/import\.meta\.url/);
+  };
+
   it.each(PURE_MODULES)("src/%s has no node builtins or process access", (name) => {
-    const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
-    expect(source).not.toMatch(/from "node:/);
-    expect(source).not.toMatch(/require\(/);
-    expect(source).not.toMatch(/\bprocess\./);
-    expect(source).not.toMatch(/import\.meta\.url/);
+    expectPure(name, readModule(name));
+  });
+
+  /**
+   * The per-module check above is necessary but not sufficient for an ENTRY
+   * POINT: core.ts is a barrel, so a node builtin one hop away would leave its
+   * own source spotless while still breaking every browser consumer. Walk the
+   * relative-import graph and prove the whole reachable set is pure — this is
+   * the test that would have caught `./core` re-exporting the validator.
+   */
+  it("the ./core entry's whole import graph is pure, transitively", () => {
+    const seen = new Set<string>();
+
+    const walk = (name: string): void => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      const source = readModule(name);
+      expectPure(name, source);
+      for (const match of source.matchAll(/ from "(\.[^"]+)"/g)) {
+        walk(match[1]!.replace(/^\.\//, "").replace(/\.js$/, ".ts"));
+      }
+    };
+
+    walk("core.ts");
+
+    // Sanity: the walk really did reach the leaves, and really did stop short
+    // of the node-only modules.
+    expect([...seen]).toEqual(expect.arrayContaining(PURE_MODULES));
+    expect([...seen]).not.toContain("validate.ts");
+    expect([...seen]).not.toContain("bundle.ts");
+    expect([...seen]).not.toContain("index.ts");
   });
 });
