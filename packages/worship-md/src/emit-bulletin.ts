@@ -55,12 +55,19 @@
  * Language (Appendix A: `service.languages` + surface `print.language`):
  * - `opts.language` wins when given; otherwise the `print` surface policy is
  *   consulted; otherwise the service primary language.
- * - `both-side-by-side` and `both-stacked` are not implementable in a single
- *   v0 emission — the emitter falls back to the PRIMARY language only and
- *   reports warning `W-EMIT-LANG` naming the limitation. (A future revision
- *   may emit true side-by-side print layout.)
- * - Content lines tagged `@<lang>:` are emitted only for the selected
- *   language; untagged lines serve all languages (SPEC §9.1).
+ * - `both-stacked` emits every language's line in authored order (authors
+ *   already interleave counterpart lines — SPEC §9.1 examples).
+ * - `both-side-by-side` pairs a line with the immediately following line
+ *   when the two are true counterparts — same kind, same role label, both
+ *   language-tagged, different languages — joining them with ` · ` (the
+ *   separator the spec's own bilingual titles use). Anything unpaired emits
+ *   alone in authored order; bulletin.md v1.0 has no column construct, so
+ *   line-level pairing IS the side-by-side this format can express.
+ * - Language-mapped strings (titles, display names) render `primary ·
+ *   secondary` in both modes. Either both-policy on a monolingual service
+ *   degrades to the primary language.
+ * - In single-language mode, content lines tagged `@<lang>:` are emitted
+ *   only for the selected language; untagged lines serve all (SPEC §9.1).
  */
 import { parse as parseYaml } from "yaml";
 
@@ -105,23 +112,60 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** Resolve a language-parameterized string (SPEC §9.1) to one language. */
-function langString(value: unknown, lang: string | undefined, primary: string | undefined): string | undefined {
+/** How the emitted bulletin treats the document's languages. */
+type LangMode = "single" | "stacked" | "pair";
+
+/** The separator bilingual titles already use throughout the spec examples. */
+const PAIR_SEPARATOR = " · ";
+
+/** Resolve a language-parameterized string (SPEC §9.1) for the emit context. */
+function langString(value: unknown, ctx: LangContext): string | undefined {
   if (typeof value === "string") return value;
   const map = record(value);
   const keys = Object.keys(map);
   if (keys.length === 0) return undefined;
-  for (const candidate of [lang, primary, ...keys]) {
+  if (ctx.mode !== "single") {
+    const p = ctx.primary !== undefined && typeof map[ctx.primary] === "string" ? (map[ctx.primary] as string) : undefined;
+    const s = ctx.secondary !== undefined && typeof map[ctx.secondary] === "string" ? (map[ctx.secondary] as string) : undefined;
+    if (p !== undefined && s !== undefined) return `${p}${PAIR_SEPARATOR}${s}`;
+    if (p !== undefined || s !== undefined) return p ?? s;
+  }
+  for (const candidate of [ctx.lang, ctx.primary, ...keys]) {
     if (candidate !== undefined && typeof map[candidate] === "string") return map[candidate] as string;
   }
   return undefined;
 }
 
-/** Keep the lines serving the selected language (untagged lines serve all). */
-function selectLines(lines: LangLine[], lang: string | undefined): string[] {
-  return lines
-    .filter((l) => l.lang === undefined || lang === undefined || l.lang === lang)
-    .map((l) => l.text);
+/**
+ * Emit a node's lines for the context. Single mode keeps the selected
+ * language (untagged lines serve all); stacked keeps everything in authored
+ * order; pair joins adjacent counterpart lines (both tagged, different
+ * languages) with the middot separator.
+ */
+function selectLines(lines: LangLine[], ctx: LangContext): string[] {
+  if (ctx.mode === "single") {
+    return lines
+      .filter((l) => l.lang === undefined || ctx.lang === undefined || l.lang === ctx.lang)
+      .map((l) => l.text);
+  }
+  if (ctx.mode === "stacked") return lines.map((l) => l.text);
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line === undefined) continue;
+    const next = lines[i + 1];
+    if (
+      line.lang !== undefined &&
+      next?.lang !== undefined &&
+      next.lang !== line.lang
+    ) {
+      out.push(`${line.text}${PAIR_SEPARATOR}${next.text}`);
+      i += 1;
+    } else {
+      out.push(line.text);
+    }
+  }
+  return out;
 }
 
 /** Label → role slug, from the document's roles map/list (SPEC §3.3). */
@@ -139,9 +183,14 @@ function labelToSlug(rolesValue: unknown): Map<string, string> {
   return map;
 }
 
-interface EmitContext {
+interface LangContext {
+  mode: LangMode;
   lang: string | undefined;
   primary: string | undefined;
+  secondary: string | undefined;
+}
+
+interface EmitContext extends LangContext {
   labelToSlug: Map<string, string>;
 }
 
@@ -176,12 +225,36 @@ function contentChunks(content: ContentNode[], ctx: EmitContext, responsive: boo
     }
   };
 
-  for (const node of content) {
+  for (let i = 0; i < content.length; i += 1) {
+    const node = content[i];
+    if (node === undefined) continue;
     switch (node.kind) {
       case "attributedLine": {
-        if (node.lang !== undefined && ctx.lang !== undefined && node.lang !== ctx.lang) break;
-        const text = node.text.split("\n").join(" ").trim();
+        if (
+          ctx.mode === "single" &&
+          node.lang !== undefined &&
+          ctx.lang !== undefined &&
+          node.lang !== ctx.lang
+        ) {
+          break;
+        }
+        let text = node.text.split("\n").join(" ").trim();
         if (text === "") break;
+        // Side-by-side: join this line with the next when the two are true
+        // counterparts — same role, both tagged, different languages.
+        const next = content[i + 1];
+        if (
+          ctx.mode === "pair" &&
+          node.lang !== undefined &&
+          next?.kind === "attributedLine" &&
+          next.roleLabel === node.roleLabel &&
+          next.lang !== undefined &&
+          next.lang !== node.lang
+        ) {
+          const counterpart = next.text.split("\n").join(" ").trim();
+          if (counterpart !== "") text = `${text}${PAIR_SEPARATOR}${counterpart}`;
+          i += 1;
+        }
         if (responsive) {
           listRun.push(`- ${responsiveRole(node.roleLabel, ctx)}: ${text}`);
         } else {
@@ -192,13 +265,13 @@ function contentChunks(content: ContentNode[], ctx: EmitContext, responsive: boo
       }
       case "paragraph": {
         flushList();
-        const lines = selectLines(node.lines, ctx.lang);
+        const lines = selectLines(node.lines, ctx);
         if (lines.length > 0) chunks.push(lines.join("\n"));
         break;
       }
       case "rubricText": {
         flushList();
-        const lines = selectLines(node.lines, ctx.lang);
+        const lines = selectLines(node.lines, ctx);
         if (lines.length > 0) chunks.push(lines.map((l) => `*${l}*`).join("\n"));
         break;
       }
@@ -240,7 +313,7 @@ function titleFromAttr(value: string | undefined, ctx: EmitContext): string | un
       parsed = value;
     }
   }
-  return langString(parsed, ctx.lang, ctx.primary);
+  return langString(parsed, ctx);
 }
 
 function hasAttributedLines(block: Block): boolean {
@@ -325,30 +398,31 @@ export function emitBulletin(
     : [];
   const primary = languages[0];
 
-  // Language selection: opts.language, else the print surface policy, else primary.
+  // Language selection: opts.language, else the print surface policy, else
+  // primary. Either both-policy needs two declared languages to mean anything;
+  // on a monolingual service it degrades to the primary language.
+  let mode: LangMode = "single";
   let lang = opts.language;
+  const secondary = languages[1];
   if (lang === undefined) {
     const printPolicy = record(record(fm["surfaces"])["print"])["language"];
     if (printPolicy === "secondary" && languages.length > 1) {
       lang = languages[1];
-    } else if (printPolicy === "both-side-by-side" || printPolicy === "both-stacked") {
-      lang = primary;
-      diagnostics.push({
-        code: "W-EMIT-LANG",
-        severity: "warning",
-        path: "surfaces.print.language",
-        message: `print language policy '${String(printPolicy)}' is not yet supported by the reference bulletin emitter — emitting the primary language ('${primary ?? "?"}') only (SPEC Appendix A)`,
-      });
+    } else if (
+      (printPolicy === "both-side-by-side" || printPolicy === "both-stacked") &&
+      languages.length > 1
+    ) {
+      mode = printPolicy === "both-side-by-side" ? "pair" : "stacked";
     } else {
       lang = primary;
     }
   }
 
-  const ctx: EmitContext = { lang, primary, labelToSlug: labelToSlug(fm["roles"]) };
+  const ctx: EmitContext = { mode, lang, primary, secondary, labelToSlug: labelToSlug(fm["roles"]) };
 
   // Frontmatter, in bulletin.md's canonical §4.1 key order.
   const fmLines = ["---", `bulletin_spec: "${EMITTED_BULLETIN_SPEC}"`];
-  const church = langString(record(fm["congregation"])["display_name"], lang, primary);
+  const church = langString(record(fm["congregation"])["display_name"], ctx);
   if (church !== undefined) fmLines.push(`church: ${yamlScalar(church)}`);
   const date = service["date"];
   if (typeof date === "string" && date !== "") fmLines.push(`service_date: ${date}`);

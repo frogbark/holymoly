@@ -84,13 +84,91 @@ describe("language selection (Appendix A + SPEC §9)", () => {
     expect(text).not.toContain("Thanks be to God");
   });
 
-  it("both-side-by-side print policy falls back to primary with W-EMIT-LANG", () => {
+  it("both-side-by-side pairs adjacent counterpart lines with a middot", () => {
     const { text, diagnostics } = emitFixture("03-bilingual");
-    expect(diagnostics.map((d) => d.code)).toEqual(["W-EMIT-LANG"]);
-    expect(diagnostics[0]?.severity).toBe("warning");
-    expect(diagnostics[0]?.message).toContain("both-side-by-side");
+    expect(diagnostics).toEqual([]);
+    expect(text).toContain(
+      "- leader: La gracia de nuestro Señor Jesucristo sea con todos ustedes. · The grace of our Lord Jesus Christ be with you all.",
+    );
+    expect(text).toContain("- people: Y también contigo. · And also with you.");
+    // Counterpart rubric lines pair inside one italic line.
+    expect(text).toContain(
+      "*El lector proclama el evangelio de la Natividad. · The lector proclaims the Nativity gospel.*",
+    );
+    // Language-mapped titles render both languages.
+    expect(text).toContain("## Reunión · Gathering {.section type=custom}");
+  });
+
+  it("both-stacked keeps every language's line, in authored order, unpaired", () => {
+    const source = readFileSync(join(FIXTURES, "03-bilingual.worship.md"), "utf8").replace(
+      "both-side-by-side",
+      "both-stacked",
+    );
+    const { text, diagnostics } = emitBulletin(parseDocument(source).document);
+    expect(diagnostics).toEqual([]);
+    expect(text).toContain("- leader: La gracia de nuestro Señor Jesucristo sea con todos ustedes.");
+    expect(text).toContain("- leader: The grace of our Lord Jesus Christ be with you all.");
     expect(text).toContain("- people: Y también contigo.");
-    expect(text).not.toContain("And also with you.");
+    expect(text).toContain("- people: And also with you.");
+    expect(text).not.toContain("contigo. · And");
+  });
+
+  it("a both policy on a monolingual service emits the primary language, no warning", () => {
+    const { text, diagnostics } = emitBulletin(
+      parseDocument(`---
+worship: "0.1"
+service:
+  date: 2026-08-09
+  languages: [es]
+surfaces:
+  print: { language: both-side-by-side }
+roles:
+  presider: P
+  assembly: C
+---
+
+## Palabra {.section}
+
+### Saludo {#saludo type=dialogue}
+
+> **P** El Señor esté con ustedes.
+> **C** Y también contigo.
+`).document,
+    );
+    expect(diagnostics).toEqual([]);
+    expect(text).toContain("- people: Y también contigo.");
+  });
+
+  it("side-by-side pairs only true counterparts: same role, complementary languages", () => {
+    const { text, diagnostics } = emitBulletin(
+      parseDocument(`---
+worship: "0.1"
+service:
+  date: 2026-08-09
+  languages: [es, en]
+surfaces:
+  print: { language: both-side-by-side }
+roles:
+  presider: P
+  assembly: C
+---
+
+## Palabra {.section}
+
+### Saludo {#saludo type=dialogue}
+
+> **P** @es: Sólo en español.
+> **C** @en: Only in English.
+> **C** Amen.
+`).document,
+    );
+    expect(diagnostics).toEqual([]);
+    // Different roles: never paired.
+    expect(text).toContain("- leader: Sólo en español.");
+    expect(text).toContain("- people: Only in English.");
+    // Untagged lines serve all languages and emit exactly once.
+    expect(text.match(/Amen\./g)).toHaveLength(1);
+    expect(text).not.toContain("·");
   });
 
   it("opts.language overrides the print policy (bilingual example in English)", () => {
