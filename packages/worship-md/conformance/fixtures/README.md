@@ -64,5 +64,5 @@ change: `worship-md emit-bulletin <fixture>.worship.md`.
 |---|---|---|
 | `01-eucharist-en` | full liturgy-pack sweep: hymn (stanza count), dialogue/psalm/creed → responsive, reading → scripture, sermon-slot, institution fallback, rubric text | media/cues/surfaces are not emitted |
 | `02-servicio-es` | monolingual Spanish service emits Spanish content | primary-language default |
-| `03-bilingual` | `@es:`/`@en:` line variants + language-mapped section titles; `print: both-side-by-side` | v0 emits primary (es) only, with `W-EMIT-LANG` |
+| `03-bilingual` | `@es:`/`@en:` line variants + language-mapped section titles; `print: both-side-by-side` | counterpart lines pair with ` · ` (same role, complementary languages); mapped titles render `primary · secondary` |
 | `04-setlist-en` | core-type sweep (no packs): reference-only songs → titled hymn-style placeholders, song with original stanzas → stanza count, message → sermon placeholder, media block skipped, announcements aggregated | `ccli=`/`ref=` never reach print |
