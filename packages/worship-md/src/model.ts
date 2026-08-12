@@ -79,6 +79,13 @@ export function blockTypesForPacks(packs: readonly string[]): Set<string> {
   return types;
 }
 
+/**
+ * Block types that carry stanza/verse-group sub-cues (SPEC §7.1: "Stanza/verse-group
+ * `n` of a `hymn`, `psalm`, or `song` block has sub-cue `block:<id>#s<n>`"). Every
+ * other type has no stanza sub-cues at all, regardless of its content.
+ */
+export const STANZA_BLOCK_TYPES: ReadonlySet<string> = new Set(["hymn", "psalm", "song"]);
+
 /** One human-readable line, optionally scoped to a language via `@<lang>:` (SPEC §9.1). */
 export interface LangLine {
   /** Language code when the line carries an `@<lang>:` prefix; absent = all languages. */
@@ -160,6 +167,18 @@ export interface Block {
   headingRaw?: string;
   /** 1-based line number of the heading in the source document. */
   line?: number;
+}
+
+/**
+ * The number of stanzas/verse-groups in `block`: its `~` separators plus one
+ * (SPEC §4.3 — "a line containing only `~` splits stanzas/verse-groups;
+ * stanzas number from 1 in document order"). Callers MUST check
+ * `STANZA_BLOCK_TYPES` first — for a block whose type carries no stanzas
+ * (e.g. `dialogue`), the count returned here is meaningless, not wrong: a
+ * stray `~` in a non-stanza block is ordinary content, not a separator.
+ */
+export function stanzaCount(block: Block): number {
+  return block.content.filter((n) => n.kind === "stanzaBreak").length + 1;
 }
 
 /** A `##` section (SPEC §4). A block before any `##` gets an implicit section (`headingRaw: ""`). */

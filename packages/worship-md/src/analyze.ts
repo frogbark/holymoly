@@ -10,7 +10,7 @@
  *   never a media id, and is not checked here.
  */
 import type { Diagnostic } from "./diagnostics.js";
-import type { WorshipDocument } from "./model.js";
+import { stanzaCount, STANZA_BLOCK_TYPES, type Block, type WorshipDocument } from "./model.js";
 
 /** `block:<id>` or `block:<id>#s<n>` (SPEC §7.1). */
 const BLOCK_CUE = /^block:([a-z][a-z0-9_-]{0,63})(#s[1-9][0-9]*)?$/;
@@ -35,10 +35,11 @@ export function analyzeDocument(document: WorshipDocument): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const fm = frontmatterRecord(document);
 
-  const blockIds = new Set<string>();
+  // First occurrence wins per id — duplicates are E-DUP-ID's territory (parse.ts), not ours.
+  const blocksById = new Map<string, Block>();
   for (const section of document.sections) {
     for (const block of section.blocks) {
-      if (block.id !== undefined) blockIds.add(block.id);
+      if (block.id !== undefined && !blocksById.has(block.id)) blocksById.set(block.id, block);
     }
   }
 
@@ -47,12 +48,42 @@ export function analyzeDocument(document: WorshipDocument): Diagnostic[] {
     const m = BLOCK_CUE.exec(cue);
     if (!m) return; // not in the block: namespace — schema territory (S-03)
     const id = m[1] as string;
-    if (!blockIds.has(id)) {
+    const block = blocksById.get(id);
+    if (block === undefined) {
       diagnostics.push({
         code: "E-BAD-CUE",
         severity: "error",
         path,
         message: `cue '${cue}' references block '#${id}', which does not exist in this document (SPEC §7.2)`,
+      });
+      return;
+    }
+    // BLOCK_CUE's `#s[1-9][0-9]*` already guarantees n >= 1 when the suffix is present.
+    const stanzaSuffix = m[2];
+    if (stanzaSuffix === undefined) return;
+    const n = Number(stanzaSuffix.slice(2));
+    if (block.type === undefined || !STANZA_BLOCK_TYPES.has(block.type)) {
+      diagnostics.push({
+        code: "E-BAD-CUE",
+        severity: "error",
+        path,
+        message:
+          `cue '${cue}' names a stanza sub-cue on block '#${id}', but that block has type ` +
+          `'${block.type ?? "(none)"}' — only hymn, psalm, and song blocks carry stanza sub-cues ` +
+          `(SPEC §7.1); reference 'block:${id}' without the #s<n> suffix instead`,
+      });
+      return;
+    }
+    const count = stanzaCount(block);
+    if (n > count) {
+      diagnostics.push({
+        code: "E-BAD-CUE",
+        severity: "error",
+        path,
+        message:
+          `cue '${cue}' references stanza ${n} of block '#${id}', but that block has only ` +
+          `${count} stanza${count === 1 ? "" : "s"} (separated by '~', SPEC §4.3) — use a stanza ` +
+          `number from 1 to ${count}`,
       });
     }
   };

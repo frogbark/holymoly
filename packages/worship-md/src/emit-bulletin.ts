@@ -72,12 +72,13 @@
 import { parse as parseYaml } from "yaml";
 
 import type { Diagnostic } from "./diagnostics.js";
-import type {
-  Block,
-  ContentNode,
-  LangLine,
-  Section,
-  WorshipDocument,
+import {
+  stanzaCount,
+  type Block,
+  type ContentNode,
+  type LangLine,
+  type Section,
+  type WorshipDocument,
 } from "./model.js";
 
 export interface EmitBulletinOptions {
@@ -334,7 +335,7 @@ function emitBlock(block: Block, ctx: EmitContext): OutSection | null {
     if (!hasStanzaContent) {
       return { heading: headingLine(title, "hymn", block.id), chunks: [] };
     }
-    const stanzas = block.content.filter((n) => n.kind === "stanzaBreak").length + 1;
+    const stanzas = stanzaCount(block);
     return {
       heading: headingLine(title, "hymn", block.id),
       chunks: [`${stanzas} ${stanzas === 1 ? "stanza" : "stanzas"}`],

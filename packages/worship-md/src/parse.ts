@@ -18,6 +18,7 @@ import { splitFrontmatter } from "./frontmatter.js";
 import {
   blockTypesForPacks,
   packOfType,
+  STANZA_BLOCK_TYPES,
   type Block,
   type ContentNode,
   type InfoTag,
@@ -33,9 +34,6 @@ export interface ParseResult {
 
 /** Block types whose blockquote lines are attributed lines (SPEC §4.3). */
 const ATTRIBUTED_TYPES = new Set(["dialogue", "psalm", "confession", "creed", "prayer"]);
-
-/** Block types with stanza breaks (SPEC §4.3). */
-const STANZA_TYPES = new Set(["hymn", "psalm", "song"]);
 
 /** Un-namespaced attrs known on every block (SPEC §7.3, §10.2). */
 const COMMON_BLOCK_ATTRS = new Set(["background", "motion"]);
@@ -179,7 +177,7 @@ type LineKind =
 function classify(content: string, block: Block | null): LineKind {
   if (content.trim() === "") return "blank";
   if (HEADING.test(content)) return "heading";
-  const inStanzaType = block?.type !== undefined && STANZA_TYPES.has(block.type);
+  const inStanzaType = block?.type !== undefined && STANZA_BLOCK_TYPES.has(block.type);
   if (content.trim() === "~") return inStanzaType ? "stanzaBreak" : "raw";
   const inAttributedType = block?.type !== undefined && ATTRIBUTED_TYPES.has(block.type);
   if (content.startsWith(">")) {
